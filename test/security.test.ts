@@ -50,7 +50,7 @@ test("references, pointers and ordinary values are left alone", () => {
     'url: postgres://app:${PASSWORD}@db/x', 'image: app@sha256:9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08',
     'resource "aws_secretsmanager_secret" "db" {}', 'kind: Secret', 'token_url = "https://auth.example.com/token"',
   ]) assert.deepEqual(redact(text), { text, findings: [] }, text);
-  for (const name of ["platform.hcl", "multicloud.json", "serverless.tf"])
+  for (const { file: name } of JSON.parse(readFileSync(new URL("../public/samples/index.json", import.meta.url), "utf8")))
     assert.deepEqual(redact(readFileSync(new URL(`../public/samples/${name}`, import.meta.url), "utf8")).findings, [], name);
 });
 

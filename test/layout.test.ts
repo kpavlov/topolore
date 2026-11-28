@@ -14,3 +14,13 @@ test("plates grow and shrink smoothly between topology layouts", async () => {
   assert.equal(middle.w, (small.w + large.w) / 2);
   assert.equal(middle.d, (small.d + large.d) / 2);
 });
+
+test("a topology without links is packed, not stacked in a column", async () => {
+  const nodes = Array.from({ length: 24 }, (_, i) => ({ id: `n${i}`, parent: i < 12 ? "a" : undefined }));
+  for (const groups of [[{ id: "a" }], [{ id: "outer" }, { id: "a", parent: "outer" }]]) {
+    const placed = await layout(normalize({ groups, nodes }));
+    for (const box of [...placed.groups.values()]) assert.ok(Math.max(box.w / box.d, box.d / box.w) < 3, `${box.w}×${box.d}`);
+    const xs = new Set([...placed.nodes.values()].map((n) => Math.round(n.x)));
+    assert.ok(xs.size > 3, `${xs.size} columns`);
+  }
+});

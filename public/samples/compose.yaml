@@ -1,0 +1,32 @@
+# A shop on one machine: depends_on becomes a directed link, and a shared network an undirected one.
+services:
+  proxy:
+    image: traefik:3.2
+    ports: ["80:80"]
+    depends_on: [web, api]
+    networks: [edge]
+  web:
+    image: nginx:1.27
+    networks: [edge]
+  api:
+    build: ./api
+    depends_on: [db, cache, broker]
+    environment: [DATABASE_URL, REDIS_URL]
+    networks: [edge, backend]
+  worker:
+    build: ./worker
+    depends_on: [db, broker]
+    networks: [backend]
+  db:
+    image: postgres:16
+    environment: [POSTGRES_PASSWORD]
+    networks: [backend]
+  cache:
+    image: redis:7
+    networks: [backend]
+  broker:
+    image: rabbitmq:4
+    networks: [backend]
+networks:
+  edge:
+  backend:

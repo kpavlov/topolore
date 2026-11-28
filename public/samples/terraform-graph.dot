@@ -1,0 +1,32 @@
+digraph G {
+  rankdir = "RL";
+  node [shape = rect, fontname = "sans-serif"];
+  "aws_cloudwatch_log_group.api" [label="aws_cloudwatch_log_group.api"];
+  "aws_ecs_cluster.main" [label="aws_ecs_cluster.main"];
+  "aws_ecs_service.api" [label="aws_ecs_service.api"];
+  "aws_lb.front" [label="aws_lb.front"];
+  "aws_security_group.web" [label="aws_security_group.web"];
+  subgraph "cluster_module.network" {
+    label = "module.network"
+    fontname = "sans-serif"
+    "module.network.aws_vpc.main" [label="aws_vpc.main"];
+    "module.network.aws_subnet.private" [label="aws_subnet.private"];
+  }
+  subgraph "cluster_module.data" {
+    label = "module.data"
+    fontname = "sans-serif"
+    "module.data.aws_db_instance.orders" [label="aws_db_instance.orders"];
+    "module.data.aws_elasticache_cluster.sessions" [label="aws_elasticache_cluster.sessions"];
+  }
+  "aws_ecs_service.api" -> "aws_cloudwatch_log_group.api";
+  "aws_ecs_service.api" -> "aws_ecs_cluster.main";
+  "aws_ecs_service.api" -> "aws_lb.front";
+  "aws_ecs_service.api" -> "module.data.aws_db_instance.orders";
+  "aws_ecs_service.api" -> "module.data.aws_elasticache_cluster.sessions";
+  "aws_lb.front" -> "aws_security_group.web";
+  "aws_lb.front" -> "module.network.aws_subnet.private";
+  "aws_security_group.web" -> "module.network.aws_vpc.main";
+  "module.data.aws_db_instance.orders" -> "module.network.aws_subnet.private";
+  "module.data.aws_elasticache_cluster.sessions" -> "module.network.aws_subnet.private";
+  "module.network.aws_subnet.private" -> "module.network.aws_vpc.main";
+}

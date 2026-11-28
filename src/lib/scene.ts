@@ -628,19 +628,11 @@ export class InfraScene {
     this.pickables.push(body);
 
     const top = new THREE.Vector3(at.x, baseY + height, at.z);
-    let decal: THREE.Object3D | undefined;
-    const texture = decalTexture(look, this.palette.ink);
-    if (look.shape === "sphere") {
-      decal = new THREE.Sprite(new THREE.SpriteMaterial({ map: texture, transparent: true, depthWrite: false }));
-      decal.scale.set(22, 22, 1);
-      decal.position.set(at.x, baseY + height / 2, at.z);
-      decal.renderOrder = 2;
-    } else {
-      const size = look.shape === "queue" ? 22 : look.shape === "slab" ? 26 : 28;
-      decal = new THREE.Mesh(new THREE.PlaneGeometry(size, size), new THREE.MeshBasicMaterial({ map: texture, transparent: true, depthWrite: false }));
-      decal.rotation.x = -Math.PI / 2;
-      decal.position.copy(top).add(new THREE.Vector3(0, 0.3, 0));
-    }
+    // Flat on top for every shape: at a sphere's centre the icon would be hidden inside the ball.
+    const size = look.shape === "queue" || look.shape === "sphere" ? 22 : look.shape === "slab" ? 26 : 28;
+    const decal = new THREE.Mesh(new THREE.PlaneGeometry(size, size), new THREE.MeshBasicMaterial({ map: decalTexture(look, this.palette.ink), transparent: true, depthWrite: false }));
+    decal.rotation.x = -Math.PI / 2;
+    decal.position.copy(top).add(new THREE.Vector3(0, 0.3, 0));
     decal.userData = body.userData;
     this.content.add(decal);
     this.pickables.push(decal);
@@ -768,8 +760,7 @@ export class InfraScene {
     const height = v.top.y - v.base.y;
     v.body.scale.setScalar(scale);
     v.body.position.y = v.base.y + (height / 2) * scale;
-    if (v.decal instanceof THREE.Sprite) v.decal.scale.set(22 * scale, 22 * scale, 1);
-    else if (v.decal) {
+    if (v.decal) {
       v.decal.scale.setScalar(scale);
       v.decal.position.y = v.base.y + height * scale + 0.3;
     }

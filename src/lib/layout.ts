@@ -35,12 +35,14 @@ const elk = new ELK();
 
 /** Lays the graph out flat with ELK (groups nest, edges run left to right); the scene lifts it into 3D. */
 export async function layout(infra: Infra): Promise<Layout> {
+  // With no links there are no layers: the layered layout would stack everything in one column, so pack it instead.
+  const pack: Record<string, string> = infra.edges.length ? {} : { "elk.algorithm": "rectpacking", "elk.spacing.nodeNode": "48" };
   const elkNodes = new Map<string, ElkNode>();
   for (const g of infra.groups)
     elkNodes.set(g.id, {
       id: g.id,
       children: [],
-      layoutOptions: { "elk.padding": "[top=46,left=26,bottom=26,right=26]", "elk.nodeSize.minimum": "(120,80)" },
+      layoutOptions: { "elk.padding": "[top=46,left=26,bottom=26,right=26]", "elk.nodeSize.minimum": "(120,80)", ...pack },
     });
   for (const n of infra.nodes) elkNodes.set(n.id, { id: n.id, width: NODE + 72, height: NODE + 80 });
 
@@ -56,6 +58,8 @@ export async function layout(infra: Infra): Promise<Layout> {
       "elk.layered.spacing.nodeNodeBetweenLayers": "88",
       "elk.layered.nodePlacement.strategy": "BRANDES_KOEPF",
       "elk.spacing.componentComponent": "60",
+      // Packing sizes each plate on its own, from the inside out.
+      ...(infra.edges.length ? {} : { ...pack, "elk.hierarchyHandling": "SEPARATE_CHILDREN" }),
     },
   };
   for (const item of [...infra.groups, ...infra.nodes]) {

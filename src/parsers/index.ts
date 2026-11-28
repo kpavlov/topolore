@@ -2,8 +2,11 @@
 import { hclToInfra, parseBlocks, type HclFile } from "../lib/hcl.ts";
 import { normalize, type Infra, type InfraNode } from "../lib/model.ts";
 import { readSnapshot, type Camera } from "../lib/snapshot.ts";
+import { parseTaggedResources } from "./aws-tags.ts";
+import { parseCloudFormation } from "./cloudformation.ts";
 import { parseCompose } from "./compose.ts";
 import { parseKubernetes } from "./kubernetes.ts";
+import { parseTerraformGraph } from "./terraform-graph.ts";
 import { configBlocks, findResource, parseTerraformJson, type Diff } from "./terraform-json.ts";
 
 export interface SourceFile {
@@ -11,7 +14,7 @@ export interface SourceFile {
   text: string;
 }
 
-export type Format = "hcl" | "terraform-config" | "terraform-json" | "topolore" | "snapshot" | "compose" | "kubernetes" | "unknown";
+export type Format = "hcl" | "terraform-config" | "terraform-json" | "topolore" | "snapshot" | "compose" | "kubernetes" | "cloudformation" | "aws-tags" | "terraform-graph" | "unknown";
 
 export interface Loaded {
   infra: Infra;
@@ -27,13 +30,15 @@ export interface Loaded {
 const IGNORED = /(^|\/)(\.git|node_modules|\.terraform)\/|(^|\/)(\.terraform\.lock\.hcl|package-lock\.json)$/;
 
 /** Whether a file found in a folder is worth reading. */
-export const wanted = (path: string) => /\.(tf|hcl|json|jsonl|ya?ml)$/i.test(path) && !IGNORED.test(path);
+export const wanted = (path: string) => /\.(tf|tofu|hcl|json|jsonl|ya?ml|dot|gv)$/i.test(path) && !IGNORED.test(path);
 
 const HCL_BLOCK = /^[ \t]*(resource|node|group|edge|module|provider|terraform|variable|locals|data|output)\b[^\n:]*\{/m;
 
 export function detectFormat(path: string, text: string): Format {
-  if (/\.tf\.json$/i.test(path)) return "terraform-config";
-  if (/\.(tf|hcl)$/i.test(path)) return "hcl";
+  if (/\.(tf|tofu)\.json$/i.test(path)) return "terraform-config";
+  if (/\.(tf|tofu|hcl)$/i.test(path)) return "hcl";
+  if (/^\s*(strict\s+)?digraph\b/.test(text)) return "terraform-graph";
+  if (/\.(dot|gv)$/i.test(path)) return "unknown";
   if (/^\s*[[{]/.test(text) || /\.json$/i.test(path)) {
     if (/^\s*\{\s*"@level"/.test(text))
       throw new Error("This is the log of `terraform plan -json`. Load the output of `terraform show -json <planfile>` instead.");
@@ -43,12 +48,18 @@ export function detectFormat(path: string, text: string): Format {
     if (data.format_version && ["values", "planned_values", "resource_changes", "prior_state", "terraform_version"].some((k) => k in data))
       return "terraform-json";
     if (["nodes", "groups", "edges"].some((k) => Array.isArray(data[k]))) return "topolore";
+    if (Array.isArray(data.ResourceTagMappingList)) return "aws-tags";
+    const resources = Object.values((data.Resources ?? {}) as object);
+    if (data.AWSTemplateFormatVersion || resources.some((r) => String(r?.Type).startsWith("AWS::"))) return "cloudformation";
     if (data.apiVersion && data.kind) return "kubernetes";
     if (data.services && typeof data.services === "object") return "compose";
     if (["resource", "data", "module", "terraform"].some((k) => data[k] && typeof data[k] === "object")) return "terraform-config";
     return "unknown";
   }
   const yaml = /\.ya?ml$/i.test(path);
+  // Before HCL: code inlined in a template can look like a block.
+  if (/^AWSTemplateFormatVersion\s*:/m.test(text) || (/^Resources\s*:/m.test(text) && /\bType\s*:\s*["']?AWS::/.test(text)))
+    return "cloudformation";
   if (!yaml && HCL_BLOCK.test(text)) return "hcl";
   if (/^services\s*:/m.test(text)) return "compose";
   if (/^apiVersion\s*:/m.test(text) && /^kind\s*:/m.test(text)) return "kubernetes";
@@ -91,11 +102,14 @@ export function ingest(files: SourceFile[]): Loaded {
   };
 
   const found: { file: SourceFile; format: Format }[] = [];
-  for (const file of files) {
+  // OpenTofu reads `x.tofu` instead of an `x.tf` next to it.
+  const paths = new Set(files.map((f) => f.path));
+  const replaced = (path: string) => /\.tf(\.json)?$/i.test(path) && paths.has(path.replace(/\.tf(\.json)?$/i, ".tofu$1"));
+  for (const file of files.filter((f) => !replaced(f.path))) {
     const format = attempt(file, () => detectFormat(file.path, file.text));
     if (format && format !== "unknown") found.push({ file, format });
     else if (format && single)
-      throw new Error("Topolore cannot tell what this is. It reads HCL, Terraform, `terraform show -json`, docker compose, Kubernetes YAML and Topolore JSON.");
+      throw new Error("Topolore cannot tell what this is. It reads HCL, Terraform and OpenTofu (files, `show -json` and `graph`), CloudFormation and CDK templates, AWS tagging API exports, docker compose, Kubernetes YAML and Topolore JSON.");
   }
 
   const snapshots = found.filter((f) => f.format === "snapshot");
@@ -135,6 +149,18 @@ export function ingest(files: SourceFile[]): Loaded {
     parts.push(result.infra);
     sources.push(file);
     if (result.diff) diffs.push(result.diff);
+  }
+
+  // One part each, so equal logical ids in two stacks stay two resources.
+  for (const { file, format } of of("cloudformation", "aws-tags", "terraform-graph")) {
+    const infra = attempt(file, () =>
+      format === "cloudformation" ? parseCloudFormation(file)
+      : format === "aws-tags" ? parseTaggedResources(JSON.parse(file.text), file.path)
+      : parseTerraformGraph(file.text, file.path));
+    if (!infra) continue;
+    parts.push(infra);
+    sources.push(file);
+    if (format === "aws-tags") warnings.push(`${file.path}: a tagging API export records no links between resources.`);
   }
 
   for (const { file } of of("topolore")) {

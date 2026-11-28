@@ -30,13 +30,13 @@ const EXTERNAL_KIND: Record<string, string> = {
 
 /** Services by what they are: decides the 3D shape and the tint. */
 const CATEGORY: [RegExp, Category, Shape][] = [
-  [/rds|aurora|sql|postgres|mysql|mongo|cosmos|dynamo|documentdb|keyspaces|neptune|redshift|bigquery|spanner|firestore|cassandra|clickhouse|snowflake|timestream|elasticsearch|open-search|database|db$/, "data", "cylinder"],
+  [/rds|aurora|sql|postgres|mysql|mongo|cosmos|dynamo|documentdb|keyspaces|neptune|redshift|bigquery|spanner|firestore|cassandra|clickhouse|snowflake|timestream|bigtable|elasticsearch|open-search|database|db$/, "data", "cylinder"],
   [/s3|gcs|storage|glacier|blob|bucket|backup|efs|ebs|pvc|volume/, "data", "slab"],
-  [/redis|elasticache|elastic-cache|memcache|cache/, "data", "cylinder"],
+  [/redis|elasticache|elastic-cache|memcache|memorystore|cache/, "data", "cylinder"],
   [/sqs|sns|kafka|msk|pubsub|eventbridge|kinesis|rabbit|nats|mq|servicebus|eventhub|queue|topic|step-functions/, "messaging", "queue"],
   [/elb|alb|nlb|lb$|load-?balancer|ingress|gateway|api-gateway|cloudfront|cdn|route53|dns|front-?door|waf|shield|nginx|traefik|envoy|istio|cloudflare|vpc-endpoint|^vpc$|subnet|nat-gateway|internet-gateway|route-table/, "network", "hex"],
   [/iam|kms|secret|vault|cognito|certificate|identity|zitadel|auth0|okta|security-group|firewall/, "security", "slab"],
-  [/internet|user|client|browser|mobile/, "edge", "sphere"],
+  [/internet|user|client|browser|mobile$/, "edge", "sphere"],
 ];
 
 /** Short service names for providers whose catalogue has only a brand logo. */
@@ -47,6 +47,9 @@ const BADGE: Record<string, string> = {
   memorystore: "Redis", firestore: "Fire", vertex: "Vertex", lb: "LB", "load-balancer": "LB", cdn: "CDN",
   aks: "AKS", cosmos: "Cosmos", storage: "Blob", functions: "Func", "app-service": "App", servicebus: "Bus",
   eventhub: "Events", postgres: "PG", "front-door": "Door", keyvault: "Vault", apim: "APIM", vm: "VM",
+  "security-group": "SG", "autoscaling-group": "ASG", subnet: "subnet", "nat-gateway": "NAT", "internet-gateway": "IGW", "route-table": "routes",
+  ebs: "EBS", efs: "EFS", ecr: "ECR", vpc: "VPC", firewall: "FW", dns: "DNS", kms: "KMS", iam: "IAM", "secret-manager": "Secret",
+  "artifact-registry": "AR", bigtable: "BT", route: "route", autoscaling: "ASG", compute: "GCE",
 };
 
 const PROVIDER_LOGO: Record<string, string> = {
@@ -59,24 +62,47 @@ const PROVIDER_LOGO: Record<string, string> = {
 export function lookOf(kind: string): Look {
   const [provider, ...rest] = kind.toLowerCase().split(".");
   const service = rest.join(".") || provider;
+  const cloud = provider === "aws" || provider === "gcp" || provider === "azure";
   const external = (!rest.length || ["client", "external", "user", "customer", "device"].includes(provider)) && EXTERNAL_KIND[service];
   if (external) return { shape: /^(customers?|shoppers?)$/.test(service) || external === "mobile" ? "slab" : "sphere", category: "edge", provider, icon: `external-${external}` };
-  const [, category, shape] = CATEGORY.find(([re]) => re.test(service)) ??
+  // A cloud's `user` or `client` resource is not an end user.
+  const [, category, shape] = CATEGORY.find(([re, kind]) => !(cloud && kind === "edge") && re.test(service)) ??
     (provider === "saas" ? [, "external", "box"] : [, "compute", "box"]);
   const look: Look = { shape, category, provider };
 
-  const own = [`${provider}-${service}`, service, `${service}-icon`, service.replace(/sql$/, "") + "sql"].find((name) => ICONS[name]);
-  if (provider === "aws") look.icon = ICONS[`aws-${service}`] ? `aws-${service}` : ALIASES[service] ?? "aws";
+  const own = [`${provider}-${service}`, `${provider}-${service}-icon`, service, `${service}-icon`, service.replace(/sql$/, "") + "sql"].find((name) => ICONS[name]);
+  if (provider === "aws") look.icon = awsIcon(service) ?? "aws";
   else if (provider === "gcp") look.icon = ICONS[`google-cloud-${service}`] ? `google-cloud-${service}` : "google-cloud";
   else if (provider === "helm") look.icon = "helm";
   else if (own && provider !== "k8s") look.icon = own;
   else look.icon = PROVIDER_LOGO[provider];
-  if (look.icon === PROVIDER_LOGO[provider] || look.icon === "aws") look.badge = BADGE[service] ?? (service === provider ? undefined : service.slice(0, 6));
+  // `ebs-volume` is badged like `ebs`, and `security-group-rule` like `security-group`.
+  const badge = provider === "aws" || provider === "gcp" ? longest(service, (name) => BADGE[name]) : BADGE[service];
+  if (look.icon === PROVIDER_LOGO[provider] || look.icon === "aws") look.badge = badge ?? (service === provider ? undefined : service.slice(0, 6));
   if (!look.icon && shape !== "sphere") look.badge = service.slice(0, 6);
   return look;
 }
 
+/** What `find` knows about the longest leading words of a name: a part of a service looks like the service. */
+function longest(service: string, find: (name: string) => string | undefined): string | undefined {
+  const words = service.split("-");
+  for (let n = words.length; n > 0; n--) {
+    const found = find(words.slice(0, n).join("-"));
+    if (found) return found;
+  }
+}
+
+const awsIcon = (service: string) => longest(service, (name) => (ICONS[`aws-${name}`] ? `aws-${name}` : ALIASES[name]));
+
+/** Where Terraform, CloudFormation and ARNs name a service differently from its icon. */
 const ALIASES: Record<string, string> = {
+  acm: "aws-certificate-manager", certificatemanager: "aws-certificate-manager", docdb: "aws-documentdb",
+  es: "aws-open-search", elasticsearch: "aws-open-search", opensearchservice: "aws-open-search", ssm: "aws-systems-manager",
+  wafv2: "aws-waf", wafregional: "aws-waf", appmesh: "aws-app-mesh", lakeformation: "aws-lake-formation",
+  timestreamwrite: "aws-timestream", cassandra: "aws-keyspaces", amazonmq: "aws-mq", elasticbeanstalk: "aws-elastic-beanstalk",
+  codestarconnections: "aws-codestar", sesv2: "aws-ses", sfn: "aws-step-functions", states: "aws-step-functions",
+  secretsmanager: "aws-secrets-manager", events: "aws-eventbridge", elasticloadbalancing: "aws-elb",
+  elasticloadbalancingv2: "aws-elb", apigatewayv2: "aws-api-gateway", kafka: "aws-msk", db: "aws-rds",
   alb: "aws-elb", nlb: "aws-elb", lb: "aws-elb", elasticache: "aws-elasticache", redis: "aws-elasticache",
   "api-gateway": "aws-api-gateway", apigateway: "aws-api-gateway", secrets: "aws-secrets-manager",
   opensearch: "aws-open-search", logs: "aws-cloudwatch", stepfunctions: "aws-step-functions",
@@ -102,11 +128,17 @@ const TERRAFORM: [RegExp, string][] = [
   [/^aws_eks_cluster$/, "aws.eks"], [/^aws_ecs_service$/, "aws.ecs"], [/^aws_elasticache_/, "aws.elasticache"],
   [/^aws_api_?gateway/, "aws.api-gateway"], [/^aws_cloudfront_distribution$/, "aws.cloudfront"],
   [/^aws_iam_role$/, "aws.iam"], [/^aws_kms_key$/, "aws.kms"], [/^aws_secretsmanager_secret$/, "aws.secrets-manager"],
-  [/^aws_route53_/, "aws.route53"], [/^aws_cloudwatch_/, "aws.cloudwatch"], [/^aws_msk_/, "aws.msk"],
+  [/^aws_route53_/, "aws.route53"], [/^aws_cloudwatch_event_/, "aws.eventbridge"], [/^aws_cloudwatch_/, "aws.cloudwatch"], [/^aws_msk_/, "aws.msk"],
   [/^aws_kinesis_/, "aws.kinesis"], [/^aws_cognito_/, "aws.cognito"], [/^aws_sfn_/, "aws.step-functions"],
   [/^google_cloud_?run/, "gcp.run"], [/^google_sql_/, "gcp.sql"], [/^google_container_cluster$/, "gcp.gke"],
-  [/^google_pubsub_/, "gcp.pubsub"], [/^google_storage_bucket$/, "gcp.gcs"], [/^google_bigquery_/, "gcp.bigquery"],
+  [/^google_pubsub_/, "gcp.pubsub"], [/^google_storage_(?!transfer)/, "gcp.gcs"], [/^google_bigquery_/, "gcp.bigquery"],
   [/^google_cloudfunctions/, "gcp.functions"], [/^google_redis_/, "gcp.memorystore"], [/^google_compute_instance$/, "gcp.vm"],
+  [/^google_container_node_pool$/, "gcp.gke"], [/^google_spanner_/, "gcp.spanner"], [/^google_firestore_/, "gcp.firestore"],
+  [/^google_bigtable_/, "gcp.bigtable"], [/^google_vertex_ai_/, "gcp.vertex"], [/^google_compute_network$/, "gcp.vpc"],
+  [/^google_compute_subnetwork$/, "gcp.subnet"], [/^google_compute_firewall$/, "gcp.firewall"],
+  [/^google_compute_(global_|region_)?(forwarding_rule|backend_service|url_map|target_https?_proxy)$/, "gcp.lb"],
+  [/^google_dns_/, "gcp.dns"], [/^google_kms_/, "gcp.kms"], [/^google_secret_manager_/, "gcp.secret-manager"],
+  [/^google_(project_iam_|service_account)/, "gcp.iam"], [/^google_artifact_registry_/, "gcp.artifact-registry"],
   [/^azurerm_kubernetes_cluster$/, "azure.aks"], [/^azurerm_cosmosdb_/, "azure.cosmos"], [/^azurerm_storage_/, "azure.storage"],
   [/^azurerm_.*function_app$/, "azure.functions"], [/^azurerm_postgresql_/, "azure.postgres"], [/^azurerm_servicebus_/, "azure.servicebus"],
   [/^azurerm_.*(web_app|app_service)/, "azure.app-service"], [/^azurerm_.*virtual_machine$/, "azure.vm"], [/^azurerm_key_vault/, "azure.keyvault"],
@@ -123,4 +155,19 @@ export function terraformKind(type: string): string {
   const [provider, ...rest] = type.split("_");
   const prefix = { google: "gcp", azurerm: "azure", kubernetes: "k8s" }[provider] ?? provider;
   return `${prefix}.${rest.join("-")}`;
+}
+
+/** By `service:resource`, lowercase without hyphens, as CloudFormation types and ARNs both name them. */
+const AWS_RESOURCE: [RegExp, string][] = [
+  [/^ec2:securitygroup/, "security-group"], [/^ec2:vpcendpoint/, "vpc-endpoint"], [/^ec2:vpc$/, "vpc"], [/^ec2:subnet$/, "subnet"],
+  [/^ec2:natgateway/, "nat-gateway"], [/^ec2:(internetgateway|igw)/, "internet-gateway"], [/^ec2:routetable/, "route-table"],
+  [/^ec2:volume/, "ebs"], [/^rds:(db)?cluster$/, "aurora"], [/^elasticloadbalancing/, "elb"], [/^apigateway/, "api-gateway"],
+  [/^secretsmanager/, "secrets-manager"], [/^(logs|cloudwatch)/, "cloudwatch"], [/^(states|stepfunctions)/, "step-functions"],
+  [/^(msk|kafka)/, "msk"], [/^events/, "eventbridge"],
+  [/^serverless:function/, "lambda"], [/^serverless:(http)?api/, "api-gateway"], [/^serverless:simpletable/, "dynamodb"], [/^serverless:statemachine/, "step-functions"],
+];
+
+export function awsKind(service: string, resource = ""): string {
+  const name = `${service}:${resource}`.toLowerCase().replace(/-/g, "");
+  return `aws.${AWS_RESOURCE.find(([re]) => re.test(name))?.[1] ?? service.toLowerCase()}`;
 }
