@@ -1,7 +1,7 @@
 # A shop on one machine: depends_on becomes a directed link, and a shared network an undirected one.
 services:
   proxy:
-    image: traefik:3.2
+    image: traefik:v3.8
     ports: ["80:80"]
     depends_on: [web, api]
     networks: [edge]
