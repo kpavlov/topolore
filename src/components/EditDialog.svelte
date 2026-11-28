@@ -43,9 +43,9 @@
   }
 </script>
 
-<dialog bind:this={dialog} aria-label="Edit infrastructure">
+<dialog bind:this={dialog} aria-label="Source">
   <form onsubmit={apply}>
-    <h2>Edit infrastructure</h2>
+    <h2>Source</h2>
     <p>HCL, Terraform, <code>terraform show -json</code>, docker compose, Kubernetes or JSON. It is read in the browser and never uploaded.</p>
     <div class="row">
       <label class="button">Load files<input type="file" multiple hidden onchange={(e) => pick(e.currentTarget)} /></label>

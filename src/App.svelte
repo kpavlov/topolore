@@ -610,7 +610,6 @@
       <details class="menu" bind:this={openMenu}>
         <summary class="button">Open <span class="chevron" aria-hidden="true">▾</span></summary>
         <div class="panel open-list">
-          <button onclick={() => { openMenu!.open = false; editDialog.open(sources, sharedInfra()); }}>Edit / paste</button>
           <button onclick={() => { openMenu!.open = false; sourceUrl = ""; urlDialog.showModal(); }}>URL…</button>
           <label class="button">Files<input type="file" multiple accept=".json,.jsonl,.hcl,.tf,.yaml,.yml" hidden onchange={(e) => { openMenu!.open = false; if (e.currentTarget.files?.length) openFiles(readPicked(e.currentTarget.files)).then(() => ((e.target as HTMLInputElement).value = "")); }} /></label>
           <label class="button">Folder<input type="file" webkitdirectory multiple hidden onchange={(e) => { openMenu!.open = false; if (e.currentTarget.files?.length) openFiles(readPicked(e.currentTarget.files)).then(() => ((e.target as HTMLInputElement).value = "")); }} /></label>
@@ -627,6 +626,7 @@
           </details>
         </div>
       </details>
+      <button onclick={() => editDialog.open(sources, sharedInfra())} title="View, edit or paste the infrastructure source">Source</button>
       <button onclick={() => diffDialog.open(sources)} title="Compare before and after">Diff / Compare</button>
       {/if}
       <button onclick={() => palette.toggle()} aria-keyshortcuts="Meta+K Control+K">Search ⌘K</button>
