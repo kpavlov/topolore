@@ -326,6 +326,7 @@
   function toggleSimulation() {
     if (simulating) return stopStream();
     stopStream();
+    if (comparing) return; // a before-and-after view holds still; opening a plan sample ends up here
     simulating = true;
     // A sample with its own events replays them; anything else gets random incidents.
     const events = samples[sample]?.events;
@@ -611,7 +612,7 @@
         <summary class="button">Open <span class="chevron" aria-hidden="true">▾</span></summary>
         <div class="panel open-list">
           <button onclick={() => { openMenu!.open = false; sourceUrl = ""; urlDialog.showModal(); }}>URL…</button>
-          <label class="button">Files<input type="file" multiple accept=".json,.jsonl,.hcl,.tf,.yaml,.yml" hidden onchange={(e) => { openMenu!.open = false; if (e.currentTarget.files?.length) openFiles(readPicked(e.currentTarget.files)).then(() => ((e.target as HTMLInputElement).value = "")); }} /></label>
+          <label class="button">Files<input type="file" multiple accept=".json,.jsonl,.hcl,.tf,.tofu,.yaml,.yml,.dot,.gv,.zip" hidden onchange={(e) => { openMenu!.open = false; if (e.currentTarget.files?.length) openFiles(readPicked(e.currentTarget.files)).then(() => ((e.target as HTMLInputElement).value = "")); }} /></label>
           <label class="button">Folder<input type="file" webkitdirectory multiple hidden onchange={(e) => { openMenu!.open = false; if (e.currentTarget.files?.length) openFiles(readPicked(e.currentTarget.files)).then(() => ((e.target as HTMLInputElement).value = "")); }} /></label>
           <details class="sample-menu">
             <summary>Samples <span class="chevron" aria-hidden="true">▾</span></summary>

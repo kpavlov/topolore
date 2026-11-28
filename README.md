@@ -32,8 +32,11 @@ pnpm icons      # regenerate src/lib/icons.json from @iconify-json/logos
 ```
 
 Load files or folders with **Open**, drag and drop, or `?src=<url>`. **Open → URL** loads a topology URL, and **Source** shows the loaded text to edit or paste over.
-Supported inputs include Terraform `.tf` and `.tf.json` files, `terraform show -json` output, Docker Compose,
-Kubernetes YAML, Topolore JSON and `.topolore.json` snapshots. Terraform references can link across files in a folder.
+Supported inputs include Terraform `.tf`, `.tf.json` and OpenTofu `.tofu` files, `terraform show -json` and
+`terraform graph` output (or `tofu`), CloudFormation and CDK synthesized templates (`cdk.out`),
+`aws resourcegroupstaggingapi get-resources` output (resources by region, without links), Docker Compose,
+Kubernetes YAML, Topolore JSON and `.topolore.json` snapshots. A `.zip` of a project opens like a folder.
+References in `.tf` files link across the files of one directory; to link across modules, load `show -json` output.
 Connect a stream with
 the URL box or `?stream=<url>` (`?events=<url>` is the same). **Simulation** plays the sample's recorded events, or makes
 up traffic and incidents for any other file. ◐ switches between light and dark and remembers the choice.
@@ -149,6 +152,8 @@ edge "api" "db" { protocol = "postgres"  rps = 300 }
 - **Providers:** `aws.rds`, `aws.lambda`, `gcp.pubsub`, `azure.cosmos`, `cloudflare.cdn`.
 - **Kubernetes:** `k8s.deployment`, `k8s.statefulset`, `helm.release`.
 - **Generic and SaaS:** `db.postgresql`, `db.redis`, `saas.stripe`, `internet`, `user`, `customers`, `client.mobile`, `browser`, `partner`.
+
+**Open → Samples → All provider icons** (`?sample=icons`) shows every bundled icon, with a kind that uses it.
 
 The kind picks the icon, the shape (database, bucket, queue, gateway, …) and the tint. An unknown service falls back to
 its provider's logo with a short badge.

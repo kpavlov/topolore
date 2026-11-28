@@ -23,7 +23,7 @@ test("Terraform references, nested blocks and interpolations become edges", () =
   assert.ok(ids.includes("aws_lambda_function.orders->aws_sqs_queue.ship"));
   assert.equal(terraformKind("aws_lambda_function"), "aws.lambda");
   assert.equal(terraformKind("kubernetes_stateful_set_v1"), "k8s.statefulset");
-  assert.equal(terraformKind("google_spanner_instance"), "gcp.spanner-instance");
+  assert.equal(terraformKind("google_monitoring_alert_policy"), "gcp.monitoring-alert-policy");
 });
 
 test("updates change state in place and report topology changes", () => {

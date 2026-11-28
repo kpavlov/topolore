@@ -1,0 +1,62 @@
+AWSTemplateFormatVersion: "2010-09-09"
+Description: Image uploads, resized in the background.
+Resources:
+  Uploads:
+    Type: AWS::S3::Bucket
+  Images:
+    Type: AWS::DynamoDB::Table
+    Properties:
+      TableName: images
+      BillingMode: PAY_PER_REQUEST
+      AttributeDefinitions: [{ AttributeName: id, AttributeType: S }]
+      KeySchema: [{ AttributeName: id, KeyType: HASH }]
+  ResizeQueue:
+    Type: AWS::SQS::Queue
+    Properties:
+      QueueName: resize
+  Role:
+    Type: AWS::IAM::Role
+    Properties:
+      AssumeRolePolicyDocument:
+        Version: "2012-10-17"
+        Statement: [{ Effect: Allow, Principal: { Service: lambda.amazonaws.com }, Action: "sts:AssumeRole" }]
+      # Logs, and reading the queue for the event source mapping.
+      ManagedPolicyArns:
+        - arn:aws:iam::aws:policy/service-role/AWSLambdaSQSQueueExecutionRole
+  UploadApi:
+    Type: AWS::Lambda::Function
+    Properties:
+      FunctionName: upload-api
+      Runtime: nodejs22.x
+      Handler: index.handler
+      Role: !GetAtt Role.Arn
+      Environment:
+        Variables:
+          BUCKET: !Ref Uploads
+          QUEUE_URL: !Ref ResizeQueue
+      Code:
+        ZipFile: "exports.handler = async () => ({ statusCode: 200 });"
+  Resizer:
+    Type: AWS::Lambda::Function
+    Properties:
+      FunctionName: resizer
+      Runtime: nodejs22.x
+      Handler: index.handler
+      Role: !GetAtt Role.Arn
+      Environment:
+        Variables:
+          SOURCE: !Sub "s3://${Uploads}/originals"
+          TABLE: !Ref Images
+      Code:
+        ZipFile: "exports.handler = async () => {};"
+  ResizeTrigger:
+    Type: AWS::Lambda::EventSourceMapping
+    Properties:
+      EventSourceArn: !GetAtt ResizeQueue.Arn
+      FunctionName: !Ref Resizer
+  Api:
+    Type: AWS::ApiGatewayV2::Api
+    Properties:
+      Name: uploads
+      ProtocolType: HTTP
+      Target: !GetAtt UploadApi.Arn

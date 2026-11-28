@@ -1,19 +1,27 @@
 /** Reading what the user picks or drops, in the browser. Nothing is uploaded. */
 import { wanted, type SourceFile } from "./index.ts";
+import { unzip } from "./zip.ts";
 
 const MAX_BYTES = 20 * 1024 * 1024;
 const MAX_FILES = 2000;
+const MAX_UNZIPPED = 100 * 1024 * 1024;
 const SKIP_DIRECTORY = /^(\.git|node_modules|\.terraform)$/;
 
 interface Picked {
-  file: File;
+  file: Blob;
   path: string;
 }
 
 async function read(picked: Picked[]): Promise<SourceFile[]> {
   // A single file was chosen on purpose, whatever it is called; from a folder, only likely ones are read.
-  const chosen = picked.length === 1 && !picked[0].path.includes("/") ? picked : picked.filter((p) => wanted(p.path) && p.file.size <= MAX_BYTES);
-  if (!chosen.length) throw new Error("No .tf, .json, .yaml or .yml files were found.");
+  const single = picked.length === 1 && !picked[0].path.includes("/");
+  // Only an archive that was chosen itself is opened: one found inside a folder is a build output, such as a Lambda package.
+  const archives = picked.filter((p) => !p.path.includes("/") && /\.zip$/i.test(p.path));
+  const chosen = picked.filter((p) => !archives.includes(p) && (single || (wanted(p.path) && p.file.size <= MAX_BYTES)));
+  for (const { file, path } of archives)
+    for (const entry of await unzip(file, wanted, { files: MAX_FILES, bytes: MAX_BYTES, total: MAX_UNZIPPED }))
+      chosen.push({ file: entry.file, path: `${path.slice(0, -4)}/${entry.path}` });
+  if (!chosen.length) throw new Error("No Terraform, JSON, YAML or graph files were found.");
   if (chosen.length > MAX_FILES) throw new Error(`That is ${chosen.length} files; choose a folder with at most ${MAX_FILES}.`);
   if (chosen[0].file.size > MAX_BYTES) throw new Error(`${chosen[0].path} is over 20 MB.`);
   const files = await Promise.all(chosen.map(async ({ file, path }) => ({ path, text: await file.text() })));

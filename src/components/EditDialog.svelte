@@ -46,7 +46,7 @@
 <dialog bind:this={dialog} aria-label="Source">
   <form onsubmit={apply}>
     <h2>Source</h2>
-    <p>HCL, Terraform, <code>terraform show -json</code>, docker compose, Kubernetes or JSON. It is read in the browser and never uploaded.</p>
+    <p>HCL, Terraform or OpenTofu (also <code>show -json</code> and <code>graph</code> output), CloudFormation or CDK, AWS tagging API output, docker compose, Kubernetes or JSON. It is read in the browser and never uploaded.</p>
     <div class="row">
       <label class="button">Load files<input type="file" multiple hidden onchange={(e) => pick(e.currentTarget)} /></label>
       <label class="button">Load folder<input type="file" webkitdirectory multiple hidden onchange={(e) => pick(e.currentTarget)} /></label>

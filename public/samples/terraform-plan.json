@@ -1,0 +1,451 @@
+{
+  "format_version": "1.2",
+  "terraform_version": "1.9.8",
+  "applyable": true,
+  "complete": true,
+  "errored": false,
+  "planned_values": {
+    "root_module": {
+      "resources": [
+        {
+          "address": "aws_apigatewayv2_api.front",
+          "mode": "managed",
+          "type": "aws_apigatewayv2_api",
+          "name": "front",
+          "provider_name": "registry.terraform.io/hashicorp/aws",
+          "schema_version": 0,
+          "values": {
+            "name": "orders",
+            "protocol_type": "HTTP"
+          },
+          "sensitive_values": {}
+        },
+        {
+          "address": "aws_lambda_function.api",
+          "mode": "managed",
+          "type": "aws_lambda_function",
+          "name": "api",
+          "provider_name": "registry.terraform.io/hashicorp/aws",
+          "schema_version": 0,
+          "values": {
+            "function_name": "orders-api",
+            "handler": "index.handler",
+            "runtime": "nodejs22.x",
+            "memory_size": 1024
+          },
+          "sensitive_values": {}
+        },
+        {
+          "address": "aws_db_instance.orders",
+          "mode": "managed",
+          "type": "aws_db_instance",
+          "name": "orders",
+          "provider_name": "registry.terraform.io/hashicorp/aws",
+          "schema_version": 0,
+          "values": {
+            "identifier": "orders",
+            "engine": "postgres",
+            "engine_version": "17.4",
+            "instance_class": "db.r7g.large",
+            "allocated_storage": 100
+          },
+          "sensitive_values": {}
+        },
+        {
+          "address": "aws_elasticache_cluster.sessions",
+          "mode": "managed",
+          "type": "aws_elasticache_cluster",
+          "name": "sessions",
+          "provider_name": "registry.terraform.io/hashicorp/aws",
+          "schema_version": 0,
+          "values": {
+            "cluster_id": "sessions",
+            "engine": "redis",
+            "node_type": "cache.t4g.small",
+            "num_cache_nodes": 1
+          },
+          "sensitive_values": {}
+        },
+        {
+          "address": "aws_sqs_queue.orders",
+          "mode": "managed",
+          "type": "aws_sqs_queue",
+          "name": "orders",
+          "provider_name": "registry.terraform.io/hashicorp/aws",
+          "schema_version": 0,
+          "values": {
+            "name": "orders"
+          },
+          "sensitive_values": {}
+        }
+      ]
+    }
+  },
+  "resource_changes": [
+    {
+      "address": "aws_apigatewayv2_api.front",
+      "mode": "managed",
+      "type": "aws_apigatewayv2_api",
+      "name": "front",
+      "provider_name": "registry.terraform.io/hashicorp/aws",
+      "change": {
+        "actions": [
+          "no-op"
+        ],
+        "before": {
+          "name": "orders",
+          "protocol_type": "HTTP"
+        },
+        "after": {
+          "name": "orders",
+          "protocol_type": "HTTP"
+        },
+        "after_unknown": {},
+        "before_sensitive": {},
+        "after_sensitive": {}
+      }
+    },
+    {
+      "address": "aws_lambda_function.api",
+      "mode": "managed",
+      "type": "aws_lambda_function",
+      "name": "api",
+      "provider_name": "registry.terraform.io/hashicorp/aws",
+      "change": {
+        "actions": [
+          "update"
+        ],
+        "before": {
+          "function_name": "orders-api",
+          "handler": "index.handler",
+          "runtime": "nodejs22.x",
+          "memory_size": 512
+        },
+        "after": {
+          "function_name": "orders-api",
+          "handler": "index.handler",
+          "runtime": "nodejs22.x",
+          "memory_size": 1024
+        },
+        "after_unknown": {},
+        "before_sensitive": {},
+        "after_sensitive": {}
+      }
+    },
+    {
+      "address": "aws_db_instance.orders",
+      "mode": "managed",
+      "type": "aws_db_instance",
+      "name": "orders",
+      "provider_name": "registry.terraform.io/hashicorp/aws",
+      "change": {
+        "actions": [
+          "update"
+        ],
+        "before": {
+          "identifier": "orders",
+          "engine": "postgres",
+          "engine_version": "17.4",
+          "instance_class": "db.t4g.medium",
+          "allocated_storage": 100
+        },
+        "after": {
+          "identifier": "orders",
+          "engine": "postgres",
+          "engine_version": "17.4",
+          "instance_class": "db.r7g.large",
+          "allocated_storage": 100
+        },
+        "after_unknown": {},
+        "before_sensitive": {},
+        "after_sensitive": {}
+      }
+    },
+    {
+      "address": "aws_elasticache_cluster.sessions",
+      "mode": "managed",
+      "type": "aws_elasticache_cluster",
+      "name": "sessions",
+      "provider_name": "registry.terraform.io/hashicorp/aws",
+      "change": {
+        "actions": [
+          "create"
+        ],
+        "before": null,
+        "after": {
+          "cluster_id": "sessions",
+          "engine": "redis",
+          "node_type": "cache.t4g.small",
+          "num_cache_nodes": 1
+        },
+        "after_unknown": {
+          "arn": true,
+          "cache_nodes": true,
+          "id": true
+        },
+        "before_sensitive": false,
+        "after_sensitive": {}
+      }
+    },
+    {
+      "address": "aws_sqs_queue.orders",
+      "mode": "managed",
+      "type": "aws_sqs_queue",
+      "name": "orders",
+      "provider_name": "registry.terraform.io/hashicorp/aws",
+      "change": {
+        "actions": [
+          "no-op"
+        ],
+        "before": {
+          "name": "orders"
+        },
+        "after": {
+          "name": "orders"
+        },
+        "after_unknown": {},
+        "before_sensitive": {},
+        "after_sensitive": {}
+      }
+    },
+    {
+      "address": "aws_sqs_queue.legacy",
+      "mode": "managed",
+      "type": "aws_sqs_queue",
+      "name": "legacy",
+      "provider_name": "registry.terraform.io/hashicorp/aws",
+      "change": {
+        "actions": [
+          "delete"
+        ],
+        "before": {
+          "name": "orders-legacy"
+        },
+        "after": null,
+        "after_unknown": {},
+        "before_sensitive": {},
+        "after_sensitive": false
+      }
+    }
+  ],
+  "prior_state": {
+    "format_version": "1.0",
+    "terraform_version": "1.9.8",
+    "values": {
+      "root_module": {
+        "resources": [
+          {
+            "address": "aws_apigatewayv2_api.front",
+            "mode": "managed",
+            "type": "aws_apigatewayv2_api",
+            "name": "front",
+            "provider_name": "registry.terraform.io/hashicorp/aws",
+            "schema_version": 0,
+            "values": {
+              "name": "orders",
+              "protocol_type": "HTTP"
+            },
+            "sensitive_values": {},
+            "depends_on": [
+              "aws_lambda_function.api"
+            ]
+          },
+          {
+            "address": "aws_lambda_function.api",
+            "mode": "managed",
+            "type": "aws_lambda_function",
+            "name": "api",
+            "provider_name": "registry.terraform.io/hashicorp/aws",
+            "schema_version": 0,
+            "values": {
+              "function_name": "orders-api",
+              "handler": "index.handler",
+              "runtime": "nodejs22.x",
+              "memory_size": 512
+            },
+            "sensitive_values": {},
+            "depends_on": [
+              "aws_db_instance.orders",
+              "aws_sqs_queue.legacy"
+            ]
+          },
+          {
+            "address": "aws_db_instance.orders",
+            "mode": "managed",
+            "type": "aws_db_instance",
+            "name": "orders",
+            "provider_name": "registry.terraform.io/hashicorp/aws",
+            "schema_version": 0,
+            "values": {
+              "identifier": "orders",
+              "engine": "postgres",
+              "engine_version": "17.4",
+              "instance_class": "db.t4g.medium",
+              "allocated_storage": 100
+            },
+            "sensitive_values": {}
+          },
+          {
+            "address": "aws_sqs_queue.orders",
+            "mode": "managed",
+            "type": "aws_sqs_queue",
+            "name": "orders",
+            "provider_name": "registry.terraform.io/hashicorp/aws",
+            "schema_version": 0,
+            "values": {
+              "name": "orders"
+            },
+            "sensitive_values": {}
+          },
+          {
+            "address": "aws_sqs_queue.legacy",
+            "mode": "managed",
+            "type": "aws_sqs_queue",
+            "name": "legacy",
+            "provider_name": "registry.terraform.io/hashicorp/aws",
+            "schema_version": 0,
+            "values": {
+              "name": "orders-legacy"
+            },
+            "sensitive_values": {}
+          }
+        ]
+      }
+    }
+  },
+  "configuration": {
+    "provider_config": {
+      "aws": {
+        "name": "aws",
+        "full_name": "registry.terraform.io/hashicorp/aws",
+        "expressions": {
+          "region": {
+            "constant_value": "eu-west-1"
+          }
+        }
+      }
+    },
+    "root_module": {
+      "resources": [
+        {
+          "address": "aws_apigatewayv2_api.front",
+          "mode": "managed",
+          "type": "aws_apigatewayv2_api",
+          "name": "front",
+          "provider_config_key": "aws",
+          "expressions": {
+            "name": {
+              "constant_value": "orders"
+            },
+            "protocol_type": {
+              "constant_value": "HTTP"
+            },
+            "target": {
+              "references": [
+                "aws_lambda_function.api.arn",
+                "aws_lambda_function.api"
+              ]
+            }
+          },
+          "schema_version": 0
+        },
+        {
+          "address": "aws_lambda_function.api",
+          "mode": "managed",
+          "type": "aws_lambda_function",
+          "name": "api",
+          "provider_config_key": "aws",
+          "expressions": {
+            "function_name": {
+              "constant_value": "orders-api"
+            },
+            "handler": {
+              "constant_value": "index.handler"
+            },
+            "runtime": {
+              "constant_value": "nodejs22.x"
+            },
+            "memory_size": {
+              "constant_value": 1024
+            },
+            "environment": [
+              {
+                "variables": {
+                  "references": [
+                    "aws_db_instance.orders.address",
+                    "aws_db_instance.orders",
+                    "aws_elasticache_cluster.sessions.cache_nodes",
+                    "aws_elasticache_cluster.sessions",
+                    "aws_sqs_queue.orders.url",
+                    "aws_sqs_queue.orders"
+                  ]
+                }
+              }
+            ]
+          },
+          "schema_version": 0
+        },
+        {
+          "address": "aws_db_instance.orders",
+          "mode": "managed",
+          "type": "aws_db_instance",
+          "name": "orders",
+          "provider_config_key": "aws",
+          "expressions": {
+            "identifier": {
+              "constant_value": "orders"
+            },
+            "engine": {
+              "constant_value": "postgres"
+            },
+            "engine_version": {
+              "constant_value": "17.4"
+            },
+            "instance_class": {
+              "constant_value": "db.r7g.large"
+            },
+            "allocated_storage": {
+              "constant_value": 100
+            }
+          },
+          "schema_version": 0
+        },
+        {
+          "address": "aws_elasticache_cluster.sessions",
+          "mode": "managed",
+          "type": "aws_elasticache_cluster",
+          "name": "sessions",
+          "provider_config_key": "aws",
+          "expressions": {
+            "cluster_id": {
+              "constant_value": "sessions"
+            },
+            "engine": {
+              "constant_value": "redis"
+            },
+            "node_type": {
+              "constant_value": "cache.t4g.small"
+            },
+            "num_cache_nodes": {
+              "constant_value": 1
+            }
+          },
+          "schema_version": 0
+        },
+        {
+          "address": "aws_sqs_queue.orders",
+          "mode": "managed",
+          "type": "aws_sqs_queue",
+          "name": "orders",
+          "provider_config_key": "aws",
+          "expressions": {
+            "name": {
+              "constant_value": "orders"
+            }
+          },
+          "schema_version": 0
+        }
+      ]
+    }
+  }
+}

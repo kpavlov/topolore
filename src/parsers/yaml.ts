@@ -1,4 +1,4 @@
-import { isMap, isNode, LineCounter, parseAllDocuments } from "yaml";
+import { isMap, isNode, LineCounter, parseAllDocuments, type Tags } from "yaml";
 
 // Manifests are loosely typed; callers allow for missing fields.
 export type Obj = Record<string, any>;
@@ -10,9 +10,9 @@ export interface YamlDoc {
 }
 
 /** Every document of a YAML (or JSON) file, with line numbers. */
-export function readYaml(text: string): YamlDoc[] {
+export function readYaml(text: string, customTags?: Tags): YamlDoc[] {
   const counter = new LineCounter();
-  const docs = parseAllDocuments(text, { lineCounter: counter, merge: true });
+  const docs = parseAllDocuments(text, { lineCounter: counter, merge: true, customTags });
   const line = (offset: number) => counter.linePos(offset).line;
   return (Array.isArray(docs) ? docs : []).map((doc) => {
     if (doc.errors.length) throw new Error(doc.errors[0].message.split("\n")[0]);

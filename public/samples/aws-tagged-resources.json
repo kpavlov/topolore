@@ -1,0 +1,103 @@
+{
+  "PaginationToken": "",
+  "ResourceTagMappingList": [
+    {
+      "ResourceARN": "arn:aws:elasticloadbalancing:eu-west-1:123456789012:loadbalancer/app/front/50dc6c495c0c9188",
+      "Tags": [
+        {
+          "Key": "app",
+          "Value": "shop"
+        }
+      ]
+    },
+    {
+      "ResourceARN": "arn:aws:ec2:eu-west-1:123456789012:instance/i-0a1b2c3d4e5f60718",
+      "Tags": [
+        {
+          "Key": "Name",
+          "Value": "bastion"
+        },
+        {
+          "Key": "team",
+          "Value": "platform"
+        }
+      ]
+    },
+    {
+      "ResourceARN": "arn:aws:ec2:eu-west-1:123456789012:security-group/sg-0123456789abcdef0",
+      "Tags": [
+        {
+          "Key": "Name",
+          "Value": "web"
+        },
+        {
+          "Key": "app",
+          "Value": "shop"
+        }
+      ]
+    },
+    {
+      "ResourceARN": "arn:aws:ecs:eu-west-1:123456789012:service/shop/api",
+      "Tags": [
+        {
+          "Key": "app",
+          "Value": "shop"
+        }
+      ]
+    },
+    {
+      "ResourceARN": "arn:aws:rds:eu-west-1:123456789012:db:orders",
+      "Tags": [
+        {
+          "Key": "app",
+          "Value": "shop"
+        }
+      ]
+    },
+    {
+      "ResourceARN": "arn:aws:sqs:eu-west-1:123456789012:orders",
+      "Tags": [
+        {
+          "Key": "app",
+          "Value": "shop"
+        }
+      ]
+    },
+    {
+      "ResourceARN": "arn:aws:lambda:us-east-1:123456789012:function:image-resizer",
+      "Tags": [
+        {
+          "Key": "app",
+          "Value": "images"
+        }
+      ]
+    },
+    {
+      "ResourceARN": "arn:aws:dynamodb:us-east-1:123456789012:table/images",
+      "Tags": [
+        {
+          "Key": "app",
+          "Value": "images"
+        }
+      ]
+    },
+    {
+      "ResourceARN": "arn:aws:sns:us-east-1:123456789012:alerts",
+      "Tags": [
+        {
+          "Key": "team",
+          "Value": "platform"
+        }
+      ]
+    },
+    {
+      "ResourceARN": "arn:aws:s3:::acme-uploads",
+      "Tags": [
+        {
+          "Key": "app",
+          "Value": "images"
+        }
+      ]
+    }
+  ]
+}
