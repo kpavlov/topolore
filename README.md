@@ -31,7 +31,7 @@ pnpm artifact   # dist/artifact.html, one self-contained page
 pnpm icons      # regenerate src/lib/icons.json from @iconify-json/logos
 ```
 
-Load files or folders with **Open**, drag and drop, or `?src=<url>`. **Open → URL** loads a topology URL, and **Open → Edit / paste** accepts pasted text.
+Load files or folders with **Open**, drag and drop, or `?src=<url>`. **Open → URL** loads a topology URL, and **Source** shows the loaded text to edit or paste over.
 Supported inputs include Terraform `.tf` and `.tf.json` files, `terraform show -json` output, Docker Compose,
 Kubernetes YAML, Topolore JSON and `.topolore.json` snapshots. Terraform references can link across files in a folder.
 Connect a stream with
