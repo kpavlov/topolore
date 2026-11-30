@@ -1,5 +1,5 @@
-import { edgeId, normalize, type Edge, type Group, type Infra, type InfraNode } from "./model.ts";
-import { terraformKind } from "./catalog.ts";
+import { edgeId, normalize, type Edge, type Group, type Infra, type InfraNode } from "../model.ts";
+import { terraformKind } from "./terraform/kinds.ts";
 
 /*
  * A small HCL reader for infrastructure files. Two block styles, mixable in one file:
@@ -68,7 +68,7 @@ function stringEnd(source: string, at: number): number {
       const end = stringEnd(source, i);
       if (end < 0) return -1;
       i = end - 1;
-    } else if ((c === "$" || c === "%") && source[i + 1] === "{" && source[i - 1] !== c) depth++, i++;
+    } else if ((c === "$" || c === "%") && source[i + 1] === "{" && source[i - 1] !== c) (depth++, i++);
     else if (depth && c === "{") depth++;
     else if (depth && c === "}") depth--;
   }
@@ -79,7 +79,7 @@ function tokenize(source: string): Token[] {
   const tokens: Token[] = [];
   let line = 1;
   let counted = 0;
-  for (let at = 0; at < source.length; ) {
+  for (let at = 0; at < source.length;) {
     for (; counted < at; counted++) if (source[counted] === "\n") line++;
     let end: number;
     if (source[at] === '"') end = stringEnd(source, at);
@@ -146,12 +146,11 @@ export function parseBlocks(source: string): Block {
     let result = base;
     while (peek() === "[" || peek() === ".") {
       if (next() === ".") next();
-      else if (peek() === "*") next(), expect("]");
+      else if (peek() === "*") (next(), expect("]"));
       else {
         const index = value();
         expect("]");
-        if (index instanceof Ref || index instanceof Expr)
-          result = new Expr(result instanceof Ref ? result.path : "…", [result, index]);
+        if (index instanceof Ref || index instanceof Expr) result = new Expr(result instanceof Ref ? result.path : "…", [result, index]);
       }
     }
     return result;
@@ -160,7 +159,7 @@ export function parseBlocks(source: string): Block {
   /** A `for` expression: skip to its closing bracket, keeping what it refers to. */
   function comprehension(from: number): Value {
     const parts: Value[] = [];
-    for (let depth = 1; depth; ) {
+    for (let depth = 1; depth;) {
       const token = next();
       if (token === undefined) throw new Error("A for expression is not closed.");
       if (token === "[" || token === "{" || token === "(") depth++;
@@ -255,7 +254,9 @@ function plain(v: Value): unknown {
 
 const attrsOf = (block: Block, skip: string[]): Record<string, unknown> => {
   const out: Record<string, unknown> = Object.fromEntries(
-    Object.entries(block.attrs).filter(([k]) => !skip.includes(k)).map(([k, v]) => [k, plain(v)]),
+    Object.entries(block.attrs)
+      .filter(([k]) => !skip.includes(k))
+      .map(([k, v]) => [k, plain(v)]),
   );
   // Nested blocks count as attributes too; one that repeats (two `ingress` blocks) becomes a list.
   for (const child of block.blocks) {
@@ -316,7 +317,17 @@ export function hclToInfra(files: HclFile[]): Infra {
             break;
           case "edge": {
             const [from, to] = child.labels;
-            edges.push({ id: edgeId(from, to), from, to, label: str(a.label), protocol: str(a.protocol), rps: num(a.rps), latencyMs: num(a.latency_ms) ?? num(a.latencyMs), speed: str(a.speed) as Edge["speed"], state: str(a.state) as Edge["state"] });
+            edges.push({
+              id: edgeId(from, to),
+              from,
+              to,
+              label: str(a.label),
+              protocol: str(a.protocol),
+              rps: num(a.rps),
+              latencyMs: num(a.latency_ms) ?? num(a.latencyMs),
+              speed: str(a.speed) as Edge["speed"],
+              state: str(a.state) as Edge["state"],
+            });
             break;
           }
           case "resource": {
@@ -356,8 +367,7 @@ export function hclToInfra(files: HclFile[]): Infra {
   // The same `type.name` in two directories is two resources: their ids carry the directory.
   const count = new Map<string, number>();
   const seen = new Set<string>();
-  for (const r of resources)
-    if (!seen.has(`${r.dir}|${r.address}`)) seen.add(`${r.dir}|${r.address}`), count.set(r.address, (count.get(r.address) ?? 0) + 1);
+  for (const r of resources) if (!seen.has(`${r.dir}|${r.address}`)) (seen.add(`${r.dir}|${r.address}`), count.set(r.address, (count.get(r.address) ?? 0) + 1));
   for (const r of resources) {
     if (count.get(r.address)! > 1 && r.dir) r.node.id = `${r.dir}/${r.address}`;
     r.scope.resources.set(r.address, r.node.id);

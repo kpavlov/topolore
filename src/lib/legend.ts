@@ -14,7 +14,15 @@ export const STATE_LEGEND: LegendItem[] = [
 ];
 
 export const CATEGORY_LEGEND: LegendItem[] = (
-  [["compute", "compute"], ["data", "data"], ["network", "network"], ["messaging", "messaging"], ["security", "security"], ["external", "SaaS"]] as const
+  [
+    ["compute", "compute"],
+    ["data", "data"],
+    ["storage", "storage"],
+    ["network", "network"],
+    ["messaging", "messaging"],
+    ["security", "security"],
+    ["external", "SaaS"],
+  ] as const
 ).map(([category, label]) => ({ term: `category:${category}`, label, color: `--cat-${category}` }));
 
 export const isLegendTerm = (term: string) => /^(state|category):/i.test(term);

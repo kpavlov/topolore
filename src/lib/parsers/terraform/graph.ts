@@ -1,12 +1,16 @@
 /** The DOT that `terraform graph` and `tofu graph` print, both before Terraform 1.7 (`[root] …`) and after. */
-import { terraformKind } from "../lib/catalog.ts";
-import { edgeId, normalize, type Edge, type Infra, type InfraNode } from "../lib/model.ts";
+import { terraformKind } from "./kinds.ts";
+import { edgeId, normalize, type Edge, type Infra, type InfraNode } from "../../model.ts";
 
 const NAME = String.raw`"((?:\\.|[^"\\])*)"`;
 const STATEMENT = new RegExp(String.raw`^\s*${NAME}(?:\s*->\s*${NAME})?\s*(?:\[.*\])?\s*;?\s*$`, "gm");
 const RESOURCE = /^(?:module\.[\w-]+(?:\[[^\]]*\])?\.)*(?!(?:var|local|output|data|module|provider|meta)\.)([A-Za-z][\w-]*)\.([\w-]+)(?:\[[^\]]*\])?$/;
 
-const clean = (name: string) => name.replace(/\\"/g, '"').replace(/^\[root\] /, "").replace(/ \((?:expand|close)\)$/, "");
+const clean = (name: string) =>
+  name
+    .replace(/\\"/g, '"')
+    .replace(/^\[root\] /, "")
+    .replace(/ \((?:expand|close)\)$/, "");
 
 export function parseTerraformGraph(text: string, path = ""): Infra {
   const next = new Map<string, Set<string>>();
@@ -35,7 +39,7 @@ export function parseTerraformGraph(text: string, path = ""): Infra {
         if (to !== from) edges.set(edgeId(from, to), { id: edgeId(from, to), from, to });
         continue;
       }
-      for (const further of next.get(to)!) if (!seen.has(further)) seen.add(further), queue.push(further);
+      for (const further of next.get(to)!) if (!seen.has(further)) (seen.add(further), queue.push(further));
     }
   }
   return normalize({ nodes: [...nodes.values()], edges: [...edges.values()] });

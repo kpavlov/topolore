@@ -1,8 +1,9 @@
 /** What leaves the app: the text a share link carries, and `.topolore.json` snapshots. */
-import { redact } from "../security/secretScrubber.ts";
-import { detectFormat, type Loaded, type SourceFile } from "../parsers/index.ts";
-import { edgeId, normalize, type Infra } from "./model.ts";
-import type { View } from "./scene.ts";
+import { redact } from "../../security/secretScrubber.ts";
+import { detectFormat } from "./detect.ts";
+import type { Loaded, SourceFile } from "./index.ts";
+import { edgeId, normalize, type Infra } from "../model.ts";
+import type { View } from "../scene.ts";
 
 export interface Camera {
   view: View;

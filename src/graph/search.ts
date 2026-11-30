@@ -25,13 +25,17 @@ export function searchNodes(infra: Infra, query: string, limit = 50): InfraNode[
   const ranked = infra.nodes.flatMap((n) => {
     const state = n.state ?? "ok";
     // Earlier fields count for more.
-    const fields = [n.label, n.id, n.kind, String(n.props?.terraform ?? ""), lookOf(n.kind).category, state, SPOKEN[state] ?? "", n.sourceFile ?? ""]
-      .map((f) => f.toLowerCase());
+    const fields = [n.label, n.id, n.kind, String(n.props?.terraform ?? ""), lookOf(n.kind).category, state, SPOKEN[state] ?? "", n.sourceFile ?? ""].map((f) =>
+      f.toLowerCase(),
+    );
     const best = (term: string) => Math.max(0, ...fields.map((f, i) => (f ? score(term, f) * (1 - i * 0.05) : 0)));
     // The whole query first ("on fire"), else every word must match something.
     const words = text.split(/\s+/).map(best);
     const total = best(text) || (words.every(Boolean) ? words.reduce((a, b) => a + b, 0) / words.length : 0);
     return total ? [{ n, total }] : [];
   });
-  return ranked.sort((a, b) => b.total - a.total || a.n.label.localeCompare(b.n.label)).slice(0, limit).map((r) => r.n);
+  return ranked
+    .sort((a, b) => b.total - a.total || a.n.label.localeCompare(b.n.label))
+    .slice(0, limit)
+    .map((r) => r.n);
 }

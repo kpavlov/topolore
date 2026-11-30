@@ -39,9 +39,19 @@
 </script>
 
 <dialog bind:this={dialog} aria-label="Search nodes">
-  <input bind:this={input} bind:value={query} oninput={search} onkeydown={keydown} role="combobox" aria-expanded="true"
-    aria-controls="results" aria-activedescendant={results.length ? `result-${index}` : undefined} aria-label="Search nodes"
-    placeholder="Name, type, category, status or file" autocomplete="off" />
+  <input
+    bind:this={input}
+    bind:value={query}
+    oninput={search}
+    onkeydown={keydown}
+    role="combobox"
+    aria-expanded="true"
+    aria-controls="results"
+    aria-activedescendant={results.length ? `result-${index}` : undefined}
+    aria-label="Search nodes"
+    placeholder="Name, type, category, status or file"
+    autocomplete="off"
+  />
   <ul id="results" role="listbox">
     {#each results as n, i (n.id)}
       <li role="option" id="result-{i}" aria-selected={i === index}>
@@ -57,11 +67,39 @@
 </dialog>
 
 <style>
-  dialog { width: min(560px, calc(100% - 32px)); padding: 10px; margin-top: 12vh; }
-  input { width: 100% !important; }
-  ul { list-style: none; margin: 8px 0 0; padding: 0; max-height: 50vh; overflow: auto; }
-  li button { width: 100%; display: flex; gap: 10px; align-items: baseline; border: none; text-align: left; }
-  li button.active { background: color-mix(in srgb, var(--accent) 18%, transparent); }
-  small { margin-left: auto; color: var(--muted); font-family: var(--mono); }
-  .none { padding: 8px; color: var(--muted); }
+  dialog {
+    width: min(560px, calc(100% - 32px));
+    padding: 10px;
+    margin-top: 12vh;
+  }
+  input {
+    width: 100% !important;
+  }
+  ul {
+    list-style: none;
+    margin: 8px 0 0;
+    padding: 0;
+    max-height: 50vh;
+    overflow: auto;
+  }
+  li button {
+    width: 100%;
+    display: flex;
+    gap: 10px;
+    align-items: baseline;
+    border: none;
+    text-align: left;
+  }
+  li button.active {
+    background: color-mix(in srgb, var(--accent) 18%, transparent);
+  }
+  small {
+    margin-left: auto;
+    color: var(--muted);
+    font-family: var(--mono);
+  }
+  .none {
+    padding: 8px;
+    color: var(--muted);
+  }
 </style>

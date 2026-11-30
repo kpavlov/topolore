@@ -4,7 +4,9 @@ import { readFileSync, writeFileSync } from "node:fs";
 
 const { icons, width = 256, height = 256 } = JSON.parse(readFileSync("node_modules/@iconify-json/logos/icons.json", "utf8"));
 const wanted = Object.keys(icons).filter((name) =>
-  /^(aws(-.*)?|google-cloud.*|microsoft-azure|azure-icon|kubernetes|helm|docker-icon|argo-icon|envoy-icon|istio|prometheus|grafana|nginx|traefik-proxy-icon|postgresql|mysql-icon|redis|kafka-icon|rabbitmq-icon|mongodb-icon|elasticsearch|clickhouse-icon|cassandra|memcached|nats-icon|snowflake-icon|cloudflare-icon|cloudflare-workers-icon|vercel-icon|netlify-icon|digital-ocean-icon|oracle|fly-icon|heroku-icon|github-icon|gitlab-icon|slack-icon|stripe|sentry-icon|datadog-icon|terraform-icon|pulumi-icon|vault-icon|consul|openai-icon|anthropic-icon|claude-icon)$/.test(name),
+  /^(aws(-.*)?|google-cloud.*|microsoft-azure|azure-icon|kubernetes|helm|docker-icon|argo-icon|envoy-icon|istio|prometheus|grafana|nginx|traefik-proxy-icon|postgresql|mysql-icon|redis|kafka-icon|rabbitmq-icon|mongodb-icon|elasticsearch|clickhouse-icon|cassandra|memcached|nats-icon|snowflake-icon|cloudflare-icon|cloudflare-workers-icon|vercel-icon|netlify-icon|digital-ocean-icon|oracle|fly-icon|heroku-icon|github-icon|gitlab-icon|slack-icon|stripe|sentry-icon|datadog-icon|terraform-icon|pulumi-icon|vault-icon|consul|openai-icon|anthropic-icon|claude-icon)$/.test(
+    name,
+  ),
 );
 const out = {};
 for (const name of wanted) {

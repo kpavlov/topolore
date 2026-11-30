@@ -15,7 +15,12 @@ test("external source and stream URLs round-trip and replace hash aliases", () =
   const start = new URL("https://example.com/?sample=platform#events=old&src=old");
   const source = sourceRoute(start, "src", "https://other.example/infra.json?version=2");
   const connected = streamRoute(source, "https://other.example/events.jsonl?key=value");
-  assert.deepEqual(route(new URL(connected.href)), { infra: null, src: "https://other.example/infra.json?version=2", sample: null, stream: "https://other.example/events.jsonl?key=value" });
+  assert.deepEqual(route(new URL(connected.href)), {
+    infra: null,
+    src: "https://other.example/infra.json?version=2",
+    sample: null,
+    stream: "https://other.example/events.jsonl?key=value",
+  });
   assert.equal(route(streamRoute(connected, "")).stream, null);
 });
 

@@ -1,11 +1,17 @@
 /** Kubernetes manifests: selectors, Ingress backends and volume or env references become links. */
-import { edgeId, normalize, type Edge, type Group, type Infra, type InfraNode } from "../lib/model.ts";
+import { edgeId, normalize, type Edge, type Group, type Infra, type InfraNode } from "../model.ts";
 import { readYaml, type Obj } from "./yaml.ts";
 import type { SourceFile } from "./index.ts";
 
 const KIND: Record<string, string> = {
-  Deployment: "k8s.deployment", StatefulSet: "k8s.statefulset", DaemonSet: "k8s.daemonset", Service: "k8s.service",
-  Ingress: "k8s.ingress", ConfigMap: "k8s.configmap", Secret: "k8s.secret", PersistentVolumeClaim: "k8s.pvc",
+  Deployment: "k8s.deployment",
+  StatefulSet: "k8s.statefulset",
+  DaemonSet: "k8s.daemonset",
+  Service: "k8s.service",
+  Ingress: "k8s.ingress",
+  ConfigMap: "k8s.configmap",
+  Secret: "k8s.secret",
+  PersistentVolumeClaim: "k8s.pvc",
 };
 const WORKLOADS = new Set(["Deployment", "StatefulSet", "DaemonSet"]);
 
@@ -45,7 +51,10 @@ function podReferences(pod: Obj): [string, string | undefined][] {
       ["PersistentVolumeClaim", v.persistentVolumeClaim?.claimName],
     ]),
     ...containers.flatMap((c): [string, string | undefined][] => [
-      ...(c.envFrom ?? []).flatMap((e: Obj): [string, string | undefined][] => [["ConfigMap", e.configMapRef?.name], ["Secret", e.secretRef?.name]]),
+      ...(c.envFrom ?? []).flatMap((e: Obj): [string, string | undefined][] => [
+        ["ConfigMap", e.configMapRef?.name],
+        ["Secret", e.secretRef?.name],
+      ]),
       ...(c.env ?? []).flatMap((e: Obj): [string, string | undefined][] => [
         ["ConfigMap", e.valueFrom?.configMapKeyRef?.name],
         ["Secret", e.valueFrom?.secretKeyRef?.name],
@@ -104,8 +113,7 @@ export function parseKubernetes(files: SourceFile[]): { infra: Infra; warnings: 
       backend(o.spec?.defaultBackend ?? o.spec?.backend);
       for (const rule of o.spec?.rules ?? [])
         for (const path of rule.http?.paths ?? []) backend(path.backend, `${rule.host ?? ""}${path.path ?? ""}` || undefined);
-    } else if (WORKLOADS.has(o.kind))
-      for (const [kind, name] of podReferences(o.spec?.template?.spec ?? {})) if (name) link(key, id(namespace, kind, name));
+    } else if (WORKLOADS.has(o.kind)) for (const [kind, name] of podReferences(o.spec?.template?.spec ?? {})) if (name) link(key, id(namespace, kind, name));
   }
 
   return { infra: normalize({ groups: [...groups.values()], nodes, edges: [...edges.values()] }), warnings };

@@ -34,7 +34,7 @@ export function blastRadius(infra: Infra, root: string): BlastRadius {
     if (list) list.push(value);
     else map.set(key, [value]);
   };
-  for (const e of edges) add(forward, e.from, e.to), add(backward, e.to, e.from);
+  for (const e of edges) (add(forward, e.from, e.to), add(backward, e.to, e.from));
   const upstream = hops(root, backward);
   const downstream = hops(root, forward);
   const within = (set: Map<string, number>, id: string) => id === root || set.has(id);

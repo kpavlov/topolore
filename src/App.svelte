@@ -6,8 +6,8 @@
   import ShareDialog from "./components/ShareDialog.svelte";
   import EditDialog from "./components/EditDialog.svelte";
   import DiffDialog from "./components/DiffDialog.svelte";
-  import { ingest, type Loaded, type SourceFile } from "./parsers/index.ts";
-  import { readDropped, readPicked } from "./parsers/files.ts";
+  import { ingest, type Loaded, type SourceFile } from "./lib/parsers/index.ts";
+  import { readDropped, readPicked } from "./lib/parsers/files.ts";
   import { blastRadius } from "./graph/blast-radius.ts";
   import { diffTopology, type TopologyDiff } from "./graph/topology-diff.ts";
   import { blastOverlay, diffOverlay } from "./graph/overlay.ts";
@@ -33,18 +33,37 @@
     const files = import.meta.glob<string>("../private/*.{hcl,json,tf,jsonl}", { query: "?raw", import: "default" });
     for (const [path, read] of Object.entries(files)) {
       const [, id, ext] = path.match(/([^/]+)\.(\w+)$/)!;
-      const entry = (privateSamples[id] ??= { label: `${id} (local)`, group: "Local", file: `${id}.${ext}`, read: () => Promise.reject(new Error(`${id}: no infra file`)) });
+      const entry = (privateSamples[id] ??= {
+        label: `${id} (local)`,
+        group: "Local",
+        file: `${id}.${ext}`,
+        read: () => Promise.reject(new Error(`${id}: no infra file`)),
+      });
       if (ext === "jsonl") entry.events = read;
-      else (entry.read = read), (entry.file = `${id}.${ext}`);
+      else ((entry.read = read), (entry.file = `${id}.${ext}`));
     }
   }
-  const sampleIndex = fetchText("samples/index.json").then((text) => {
-    const index = JSON.parse(text) as { id: string; label: string; group: string; file: string; events?: string }[];
-    samples = Object.fromEntries(index.map(({ id, label, group, file, events }) => [id, {
-      label, group, file, read: () => fetchText(`samples/${file}`), events: events ? () => fetchText(`samples/${events}`) : undefined,
-    }]));
-    samples = { ...samples, ...privateSamples };
-  }).catch((e: Error) => { error = `Samples: ${e.message}`; samples = privateSamples; });
+  const sampleIndex = fetchText("samples/index.json")
+    .then((text) => {
+      const index = JSON.parse(text) as { id: string; label: string; group: string; file: string; events?: string }[];
+      samples = Object.fromEntries(
+        index.map(({ id, label, group, file, events }) => [
+          id,
+          {
+            label,
+            group,
+            file,
+            read: () => fetchText(`samples/${file}`),
+            events: events ? () => fetchText(`samples/${events}`) : undefined,
+          },
+        ]),
+      );
+      samples = { ...samples, ...privateSamples };
+    })
+    .catch((e: Error) => {
+      error = `Samples: ${e.message}`;
+      samples = privateSamples;
+    });
   let host: HTMLDivElement;
   let scene: InfraScene;
   let infra = $state.raw<Infra>({ groups: [], nodes: [], edges: [] });
@@ -87,12 +106,18 @@
   let routeVersion = 0;
   let routeKey = "";
   const remembered = (key: string) => {
-    try { return localStorage.getItem(key) !== "closed"; } catch { return true; }
+    try {
+      return localStorage.getItem(key) !== "closed";
+    } catch {
+      return true;
+    }
   };
   let legendOpen = $state(remembered("legend"));
   let eventsOpen = $state(remembered("events"));
   const keep = (key: string, open: boolean) => {
-    try { localStorage.setItem(key, open ? "open" : "closed"); } catch {}
+    try {
+      localStorage.setItem(key, open ? "open" : "closed");
+    } catch {}
   };
   let stop: (() => void) | undefined;
   let relayout: ReturnType<typeof setTimeout> | undefined;
@@ -129,12 +154,10 @@
   async function show(loaded: Loaded) {
     sources = loaded.sources;
     log = [];
-    comparing = loaded.diff
-      ? { result: diffTopology(loaded.diff.base, loaded.diff.target), target: loaded.infra, baseSources: loaded.sources }
-      : null;
+    comparing = loaded.diff ? { result: diffTopology(loaded.diff.base, loaded.diff.target), target: loaded.infra, baseSources: loaded.sources } : null;
     if (comparing) stopStream();
     await draw(comparing ? comparing.result.infra : loaded.infra);
-    if (loaded.camera) (view = loaded.camera.view), scene.restoreCamera(loaded.camera);
+    if (loaded.camera) ((view = loaded.camera.view), scene.restoreCamera(loaded.camera));
     for (const warning of loaded.warnings) note(warning, "degraded");
     if (loaded.warnings.length) say(`${loaded.warnings.length} problem(s) while reading; see Events`);
   }
@@ -168,8 +191,12 @@
     if (scripts.length) {
       if (scripts.length > 1) return (error = "Choose one JSONL recording at a time.");
       const topology = files.filter((f) => !/\.jsonl$/i.test(f.path));
-      if (topology.length && await loadFiles(topology, "Files")) return error;
-      try { startRecording(scripts[0].text); } catch (e) { return (error = (e as Error).message); }
+      if (topology.length && (await loadFiles(topology, "Files"))) return error;
+      try {
+        startRecording(scripts[0].text);
+      } catch (e) {
+        return (error = (e as Error).message);
+      }
       return "";
     }
     return loadFiles(files, files.length === 1 ? files[0].path : "Files");
@@ -185,7 +212,7 @@
   async function compare(before: SourceFile[], after: SourceFile[]): Promise<string> {
     let base: Loaded, target: Loaded;
     try {
-      (base = ingest(before)), (target = ingest(after));
+      ((base = ingest(before)), (target = ingest(after)));
     } catch (e) {
       return (e as Error).message;
     }
@@ -211,22 +238,25 @@
   }
 
   function onUpdate(u: Update) {
-    const before =
-      u.type === "node" ? node(u.id)?.state :
-      u.type === "edge" ? edge(u.id ?? `${u.from}->${u.to}`)?.state : undefined;
+    const before = u.type === "node" ? node(u.id)?.state : u.type === "edge" ? edge(u.id ?? `${u.from}->${u.to}`)?.state : undefined;
     const topology = applyUpdate(infra, u);
     if (topology) {
       clearTimeout(relayout);
       relayout = setTimeout(async () => scene.build(infra, await layout(infra), false, true), 150);
-      note("message" in u && u.message ? u.message : u.type === "remove" ? `Removed ${u.id}` : `Topology changed (${u.type} ${"id" in u ? u.id ?? "" : ""})`);
+      note("message" in u && u.message ? u.message : u.type === "remove" ? `Removed ${u.id}` : `Topology changed (${u.type} ${"id" in u ? (u.id ?? "") : ""})`);
     } else if (u.type === "node") {
       const n = node(u.id);
-      if (n) { scene.updateNode(n); scene.showNodeEvent(n.id); }
-      if (n && (u.message || (u.state && u.state !== before))) note(`${n.label}: ${u.state ?? n.state ?? "ok"}${u.message ? ` — ${u.message}` : ""}`, u.state ?? n.state, [n.id]);
+      if (n) {
+        scene.updateNode(n);
+        scene.showNodeEvent(n.id);
+      }
+      if (n && (u.message || (u.state && u.state !== before)))
+        note(`${n.label}: ${u.state ?? n.state ?? "ok"}${u.message ? ` — ${u.message}` : ""}`, u.state ?? n.state, [n.id]);
     } else if (u.type === "edge") {
       const e = edge(u.id ?? `${u.from}->${u.to}`);
       if (e) scene.updateEdge(e);
-      if (e && (u.message || (u.state && u.state !== before))) note(`${name(e.from)} → ${name(e.to)}: ${u.state ?? e.state ?? "ok"}${u.message ? ` — ${u.message}` : ""}`, u.state ?? e.state, [e.from, e.to]);
+      if (e && (u.message || (u.state && u.state !== before)))
+        note(`${name(e.from)} → ${name(e.to)}: ${u.state ?? e.state ?? "ok"}${u.message ? ` — ${u.message}` : ""}`, u.state ?? e.state, [e.from, e.to]);
     }
     tick++;
   }
@@ -255,10 +285,21 @@
     if (index === replayIndex) return;
     replayIndex = index;
     clearTimeout(relayout);
-    log = data.events.slice(0, index + 1).flatMap(([at, update]) => {
-      if (!("message" in update) || !update.message) return [];
-      return [{ at: replayTime(at, data.start), text: update.message, tone: tone("state" in update ? update.state : undefined), ids: "id" in update && update.id ? [update.id] : [] }];
-    }).reverse().slice(0, 40);
+    log = data.events
+      .slice(0, index + 1)
+      .flatMap(([at, update]) => {
+        if (!("message" in update) || !update.message) return [];
+        return [
+          {
+            at: replayTime(at, data.start),
+            text: update.message,
+            tone: tone("state" in update ? update.state : undefined),
+            ids: "id" in update && update.id ? [update.id] : [],
+          },
+        ];
+      })
+      .reverse()
+      .slice(0, 40);
     void draw(recordingState($state.snapshot(base), $state.snapshot(data.events), playback.position, index), false, true);
   }
 
@@ -267,7 +308,10 @@
     replayWait = 0;
     slowing = false;
     const target = Math.max(0, Math.min(playback.data.duration, position));
-    renderReplay(target, playback.data.events.findLastIndex(([at]) => at <= target));
+    renderReplay(
+      target,
+      playback.data.events.findLastIndex(([at]) => at <= target),
+    );
   }
 
   function rewind() {
@@ -302,7 +346,7 @@
           replayWait = next.wait;
           slowing = next.wait > 0;
           renderReplay(next.position, next.index);
-        } else seek(playback.position + (now - last) / 1000 * playback.speed);
+        } else seek(playback.position + ((now - last) / 1000) * playback.speed);
         if (replayIndex === playback.data.events.length - 1 && playback.position >= playback.data.duration) {
           playback.playing = false;
           slowing = false;
@@ -316,11 +360,24 @@
     if (/\.jsonl(?:[?#]|$)/i.test(url)) {
       let cancelled = false;
       status = { state: "connecting" };
-      stop = () => { cancelled = true; };
-      fetchText(url).then((text) => { if (!cancelled) startRecording(text); }).catch((e: Error) => {
-        if (!cancelled) { error = e.message; status = { state: "error", detail: e.message }; }
+      stop = () => {
+        cancelled = true;
+      };
+      fetchText(url)
+        .then((text) => {
+          if (!cancelled) startRecording(text);
+        })
+        .catch((e: Error) => {
+          if (!cancelled) {
+            error = e.message;
+            status = { state: "error", detail: e.message };
+          }
+        });
+    } else
+      stop = connect(url, onUpdate, (s) => {
+        status = s;
+        if (s.detail) note(s.detail);
       });
-    } else stop = connect(url, onUpdate, (s) => { status = s; if (s.detail) note(s.detail); });
   }
 
   function toggleSimulation() {
@@ -333,8 +390,19 @@
     status = { state: "live", detail: events ? "replay" : "simulated" };
     if (!events) return void (stop = simulate(() => infra, onUpdate));
     let stopped = false;
-    stop = () => { stopped = true; };
-    events().then((t) => { if (!stopped) startRecording(t); }).catch((e: Error) => { if (!stopped) { error = e.message; stopStream(); } });
+    stop = () => {
+      stopped = true;
+    };
+    events()
+      .then((t) => {
+        if (!stopped) startRecording(t);
+      })
+      .catch((e: Error) => {
+        if (!stopped) {
+          error = e.message;
+          stopStream();
+        }
+      });
   }
 
   function connectStream(e: SubmitEvent) {
@@ -489,7 +557,7 @@
   onMount(() => {
     scene = new InfraScene(host);
     scene.setAutoRotate(rotation === 1 ? 1 : 0);
-    scene.onSelect = (p) => (selected = p, p && (panel = true));
+    scene.onSelect = (p) => ((selected = p), p && (panel = true));
     scene.onHover = (pick, x, y) => (hover = pick ? { pick, x, y } : null);
     const ready = openRoute(true);
 
@@ -513,7 +581,9 @@
     };
     ready.finally(() => registerTools(api, agent.signal));
 
-    const onRoute = () => { void openRoute(); };
+    const onRoute = () => {
+      void openRoute();
+    };
     addEventListener("hashchange", onRoute);
     addEventListener("popstate", onRoute);
     const media = matchMedia("(prefers-color-scheme: dark)");
@@ -533,7 +603,9 @@
     const root = document.documentElement;
     const dark = (root.dataset.theme ?? (matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light")) === "dark";
     root.dataset.theme = dark ? "light" : "dark";
-    try { localStorage.setItem("theme", root.dataset.theme); } catch {}
+    try {
+      localStorage.setItem("theme", root.dataset.theme);
+    } catch {}
     scene.restyle();
   };
 
@@ -574,11 +646,16 @@
       return n && { title: n.label, sub: n.kind, state: n.state ?? "ok", message: n.message };
     }
     const e = edge(hover.pick.id);
-    return e && {
-      title: `${name(e.from)} → ${name(e.to)}`,
-      sub: [e.protocol, e.label, e.rps !== undefined && `${e.rps} rps`, e.latencyMs !== undefined && `${e.latencyMs} ms`, `${flowSpeed(e, infra)} flow`].filter(Boolean).join(" · "),
-      state: e.state ?? "ok", message: e.message,
-    };
+    return (
+      e && {
+        title: `${name(e.from)} → ${name(e.to)}`,
+        sub: [e.protocol, e.label, e.rps !== undefined && `${e.rps} rps`, e.latencyMs !== undefined && `${e.latencyMs} ms`, `${flowSpeed(e, infra)} flow`]
+          .filter(Boolean)
+          .join(" · "),
+        state: e.state ?? "ok",
+        message: e.message,
+      }
+    );
   });
 
   let health = $derived.by(() => {
@@ -586,7 +663,6 @@
     const bad = infra.nodes.filter((n) => n.state && n.state !== "ok").length + infra.edges.filter((e) => e.state === "slow" || e.state === "broken").length;
     return { nodes: infra.nodes.length, edges: infra.edges.length, bad };
   });
-
 </script>
 
 <svelte:window
@@ -599,7 +675,14 @@
 <div class="app">
   <header>
     <div class="brand">
-      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2 21 7v10l-9 5-9-5V7z" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M3 7l9 5 9-5M12 12v10" fill="none" stroke="currentColor" stroke-width="1.8"/></svg>
+      <svg viewBox="0 0 24 24" aria-hidden="true">
+        <path d="M12 2 21 7v10l-9 5-9-5V7z" fill="none" stroke="currentColor" stroke-width="1.8" /><path
+          d="M3 7l9 5 9-5M12 12v10"
+          fill="none"
+          stroke="currentColor"
+          stroke-width="1.8"
+        />
+      </svg>
       <h1>Topolore</h1>
       {#if infra.title}<span class="title">{infra.title}</span>{/if}
       {#each infra.links ?? [] as link}
@@ -608,27 +691,65 @@
     </div>
     <div class="tools">
       {#if readonly}<span class="badge" title="Opened with ?readonly">View only</span>{:else}
-      <details class="menu" bind:this={openMenu}>
-        <summary class="button">Open <span class="chevron" aria-hidden="true">▾</span></summary>
-        <div class="panel open-list">
-          <button onclick={() => { openMenu!.open = false; sourceUrl = ""; urlDialog.showModal(); }}>URL…</button>
-          <label class="button">Files<input type="file" multiple accept=".json,.jsonl,.hcl,.tf,.tofu,.yaml,.yml,.dot,.gv,.zip" hidden onchange={(e) => { openMenu!.open = false; if (e.currentTarget.files?.length) openFiles(readPicked(e.currentTarget.files)).then(() => ((e.target as HTMLInputElement).value = "")); }} /></label>
-          <label class="button">Folder<input type="file" webkitdirectory multiple hidden onchange={(e) => { openMenu!.open = false; if (e.currentTarget.files?.length) openFiles(readPicked(e.currentTarget.files)).then(() => ((e.target as HTMLInputElement).value = "")); }} /></label>
-          <details class="sample-menu">
-            <summary>Samples <span class="chevron" aria-hidden="true">▾</span></summary>
-            {#each ["Examples", "Postmortems", "Local"] as group}
-              {#if Object.values(samples).some((entry) => entry.group === group)}
-                <span class="menu-heading">{group}</span>
-                {#each Object.entries(samples).filter(([, entry]) => entry.group === group) as [id, entry]}
-                  <button class:on={sample === id} onclick={() => { openMenu!.open = false; navigateSource("sample", id); }}>{entry.label}</button>
-                {/each}
-              {/if}
-            {/each}
-          </details>
-        </div>
-      </details>
-      <button onclick={() => editDialog.open(sources, sharedInfra())} title="View, edit or paste the infrastructure source">Source</button>
-      <button onclick={() => diffDialog.open(sources)} title="Compare before and after">Diff / Compare</button>
+        <details class="menu" bind:this={openMenu}>
+          <summary class="button">Open <span class="chevron" aria-hidden="true">▾</span></summary>
+          <div class="panel open-list">
+            <button
+              onclick={() => {
+                openMenu!.open = false;
+                sourceUrl = "";
+                urlDialog.showModal();
+              }}
+            >
+              URL…
+            </button>
+            <label class="button">
+              Files<input
+                type="file"
+                multiple
+                accept=".json,.jsonl,.hcl,.tf,.tofu,.yaml,.yml,.dot,.gv,.zip"
+                hidden
+                onchange={(e) => {
+                  openMenu!.open = false;
+                  if (e.currentTarget.files?.length) openFiles(readPicked(e.currentTarget.files)).then(() => ((e.target as HTMLInputElement).value = ""));
+                }}
+              />
+            </label>
+            <label class="button">
+              Folder<input
+                type="file"
+                webkitdirectory
+                multiple
+                hidden
+                onchange={(e) => {
+                  openMenu!.open = false;
+                  if (e.currentTarget.files?.length) openFiles(readPicked(e.currentTarget.files)).then(() => ((e.target as HTMLInputElement).value = ""));
+                }}
+              />
+            </label>
+            <details class="sample-menu">
+              <summary>Samples <span class="chevron" aria-hidden="true">▾</span></summary>
+              {#each ["Examples", "Postmortems", "Local"] as group}
+                {#if Object.values(samples).some((entry) => entry.group === group)}
+                  <span class="menu-heading">{group}</span>
+                  {#each Object.entries(samples).filter(([, entry]) => entry.group === group) as [id, entry]}
+                    <button
+                      class:on={sample === id}
+                      onclick={() => {
+                        openMenu!.open = false;
+                        navigateSource("sample", id);
+                      }}
+                    >
+                      {entry.label}
+                    </button>
+                  {/each}
+                {/if}
+              {/each}
+            </details>
+          </div>
+        </details>
+        <button onclick={() => editDialog.open(sources, sharedInfra())} title="View, edit or paste the infrastructure source">Source</button>
+        <button onclick={() => diffDialog.open(sources)} title="Compare before and after">Diff / Compare</button>
       {/if}
       <button onclick={() => palette.toggle()} aria-keyshortcuts="Meta+K Control+K">Search ⌘K</button>
       <button onclick={() => shareDialog.open(sharedInfra(), sources)} title="Make a link or a file that contains this infrastructure">Share URL</button>
@@ -642,18 +763,33 @@
       </details>
       <details class="menu">
         <summary class="button">Help <span class="chevron" aria-hidden="true">▾</span></summary>
-        <div class="panel"><a class="button" href="https://github.com/kpavlov/topolore/blob/main/public/docs/event-log.md" target="_blank" rel="noopener">Event log format ↗</a></div>
+        <div class="panel">
+          <a class="button" href="https://github.com/kpavlov/topolore/blob/main/public/docs/event-log.md" target="_blank" rel="noopener">Event log format ↗</a>
+        </div>
       </details>
       {#if !readonly}
-      <form onsubmit={connectStream}>
-        <input bind:value={streamUrl} placeholder="wss:// or https:// SSE stream" aria-label="Update stream URL" />
-        <button disabled={!!comparing}>Connect</button>
-      </form>
-      <button class:on={simulating} aria-pressed={simulating} disabled={!!comparing} onclick={toggleSimulation} title="Play the sample's events, or random incidents and traffic drift">Simulation</button>
+        <form onsubmit={connectStream}>
+          <input bind:value={streamUrl} placeholder="wss:// or https:// SSE stream" aria-label="Update stream URL" />
+          <button disabled={!!comparing}>Connect</button>
+        </form>
+        <button
+          class:on={simulating}
+          aria-pressed={simulating}
+          disabled={!!comparing}
+          onclick={toggleSimulation}
+          title="Play the sample's events, or random incidents and traffic drift"
+        >
+          Simulation
+        </button>
       {/if}
       <button onclick={toggleTheme} title="Switch between light and dark" aria-label="Switch theme">◐</button>
       <a class="button github" href="https://github.com/kpavlov/topolore" aria-label="Topolore on GitHub" title="Topolore on GitHub">
-        <svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M12 .5C5.65.5.5 5.65.5 12c0 5.08 3.29 9.39 7.87 10.91.58.11.79-.25.79-.55v-2.14c-3.2.7-3.87-1.36-3.87-1.36-.52-1.33-1.28-1.68-1.28-1.68-1.04-.71.08-.7.08-.7 1.15.08 1.76 1.18 1.76 1.18 1.02 1.75 2.68 1.24 3.33.95.1-.74.4-1.24.72-1.53-2.55-.29-5.24-1.28-5.24-5.68 0-1.26.45-2.28 1.18-3.09-.12-.29-.51-1.46.11-3.04 0 0 .96-.31 3.16 1.18a11 11 0 0 1 5.76 0c2.2-1.49 3.16-1.18 3.16-1.18.62 1.58.23 2.75.11 3.04.73.81 1.18 1.83 1.18 3.09 0 4.41-2.69 5.38-5.26 5.67.41.36.78 1.06.78 2.13v3.16c0 .31.21.67.8.55A11.5 11.5 0 0 0 12 .5Z"/></svg>
+        <svg viewBox="0 0 24 24" aria-hidden="true">
+          <path
+            fill="currentColor"
+            d="M12 .5C5.65.5.5 5.65.5 12c0 5.08 3.29 9.39 7.87 10.91.58.11.79-.25.79-.55v-2.14c-3.2.7-3.87-1.36-3.87-1.36-.52-1.33-1.28-1.68-1.28-1.68-1.04-.71.08-.7.08-.7 1.15.08 1.76 1.18 1.76 1.18 1.02 1.75 2.68 1.24 3.33.95.1-.74.4-1.24.72-1.53-2.55-.29-5.24-1.28-5.24-5.68 0-1.26.45-2.28 1.18-3.09-.12-.29-.51-1.46.11-3.04 0 0 .96-.31 3.16 1.18a11 11 0 0 1 5.76 0c2.2-1.49 3.16-1.18 3.16-1.18.62 1.58.23 2.75.11 3.04.73.81 1.18 1.83 1.18 3.09 0 4.41-2.69 5.38-5.26 5.67.41.36.78 1.06.78 2.13v3.16c0 .31.21.67.8.55A11.5 11.5 0 0 0 12 .5Z"
+          />
+        </svg>
       </a>
       <span class="status" data-state={status.state}>{status.state === "live" && status.detail === "simulated" ? "simulating" : status.state}</span>
     </div>
@@ -666,8 +802,17 @@
       {#each [["iso", "Iso"], ["3d", "3D"], ["top", "Top"]] as [id, label]}
         <button class:on={view === id} onclick={() => setView(id as View)}>{label}</button>
       {/each}
-      <button class:on={rotation % 2 === 1} onclick={() => { rotation = (rotation + 1) % 4; scene.setAutoRotate(rotation === 1 ? 1 : rotation === 3 ? -1 : 0); }}
-        title="Cycle counterclockwise, stop, clockwise, stop" aria-pressed={rotation % 2 === 1}>Rotate {rotation === 1 ? "↺" : rotation === 3 ? "↻" : ""}</button>
+      <button
+        class:on={rotation % 2 === 1}
+        onclick={() => {
+          rotation = (rotation + 1) % 4;
+          scene.setAutoRotate(rotation === 1 ? 1 : rotation === 3 ? -1 : 0);
+        }}
+        title="Cycle counterclockwise, stop, clockwise, stop"
+        aria-pressed={rotation % 2 === 1}
+      >
+        Rotate {rotation === 1 ? "↺" : rotation === 3 ? "↻" : ""}
+      </button>
       <button class:on={filterOpen || terms.length > 0} onclick={() => (filterOpen = !filterOpen)} aria-expanded={filterOpen}>
         Highlight{terms.length ? ` · ${highlight?.size ?? 0}` : ""}
       </button>
@@ -719,15 +864,23 @@
         {#each [STATE_LEGEND, CATEGORY_LEGEND] as group}
           <div class="keys" role="group" aria-label="Filter">
             {#each group as item}
-              <button class="pill" class:active={filtered(item.term)} aria-pressed={filtered(item.term)}
-                onclick={(e) => setTerms(toggleFilter(terms, item.term, e.shiftKey || e.ctrlKey || e.metaKey))}>
+              <button
+                class="pill"
+                class:active={filtered(item.term)}
+                aria-pressed={filtered(item.term)}
+                onclick={(e) => setTerms(toggleFilter(terms, item.term, e.shiftKey || e.ctrlKey || e.metaKey))}
+              >
                 <i class="dot" style:background="var({item.color})"></i>{item.label}
               </button>
             {/each}
           </div>
         {/each}
-        <div class="keys"><span><i class="ramp"></i>pipe: traffic light → heavy</span><span>flow speed: fast · medium · slow (latency, else placement)</span></div>
-        <div class="hint">Click a filter to isolate, Shift/Ctrl/⌘-click to combine · drag to rotate · right-drag to pan · scroll to zoom · drop files or folders</div>
+        <div class="keys">
+          <span><i class="ramp"></i>pipe: traffic light → heavy</span><span>flow speed: fast · medium · slow (latency, else placement)</span>
+        </div>
+        <div class="hint">
+          Click a filter to isolate, Shift/Ctrl/⌘-click to combine · drag to rotate · right-drag to pan · scroll to zoom · drop files or folders
+        </div>
       {/if}
     </div>
 
@@ -757,8 +910,19 @@
       </div>
     {/if}
 
-    <InspectorDrawer {infra} {tick} {selected} {sources} baseSources={comparing?.baseSources ?? []} diff={comparing?.result}
-      {log} {blast} open={panel} onchoose={choose} onblast={toggleBlast} />
+    <InspectorDrawer
+      {infra}
+      {tick}
+      {selected}
+      {sources}
+      baseSources={comparing?.baseSources ?? []}
+      diff={comparing?.result}
+      {log}
+      {blast}
+      open={panel}
+      onchoose={choose}
+      onblast={toggleBlast}
+    />
 
     {#if log.length}
       <section class="log panel" class:covered={panel && selected} class:expanded={eventsOpen} aria-label="Events">
@@ -778,18 +942,51 @@
     {#if playback && playback.data.timed}
       <section class="timeline panel" aria-label="Incident playback">
         <button onclick={rewind} aria-label="Rewind to start" title="Rewind to start">⏮</button>
-        <button onclick={() => { if (!playback!.playing && replayIndex === playback!.data.events.length - 1 && playback!.position >= playback!.data.duration) rewind(); playback!.playing = !playback!.playing; }}>
+        <button
+          onclick={() => {
+            if (!playback!.playing && replayIndex === playback!.data.events.length - 1 && playback!.position >= playback!.data.duration) rewind();
+            playback!.playing = !playback!.playing;
+          }}
+        >
           {playback.playing ? "Pause" : "Play"}
         </button>
         <time>{replayTime(playback.position, playback.data.start)}</time>
-        <input type="range" aria-label="Incident timeline" min="0" max={Math.max(playback.data.duration, 1)} step="0.1" value={playback.position} oninput={(e) => seek(Number(e.currentTarget.value))} />
+        <input
+          type="range"
+          aria-label="Incident timeline"
+          min="0"
+          max={Math.max(playback.data.duration, 1)}
+          step="0.1"
+          value={playback.position}
+          oninput={(e) => seek(Number(e.currentTarget.value))}
+        />
         <time>{replayTime(playback.data.duration, playback.data.start)}</time>
         {#if slowing && playback.playing && playback.dynamic}<span class="pace" role="status">Slowing for events</span>{/if}
-        <label title="Playback speed"><svg class="speed-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4.3 18a9 9 0 1 1 15.4 0H4.3Z"/><path d="m12 14 4-4"/><circle cx="12" cy="14" r="1"/></svg><select value={playback.dynamic ? "dynamic" : String(playback.speed)} aria-label="Playback speed"
-          onchange={(e) => { const value = e.currentTarget.value; playback!.dynamic = value === "dynamic"; if (value !== "dynamic") playback!.speed = Number(value); }}>
-          <option value="dynamic">Dynamic (up to {playback.speed}×)</option>
-          {#each [1, 2, 5, 10, 60, 100, 600, 3600, 14400] as speed}<option value={String(speed)}>{speed}×</option>{/each}
-        </select></label>
+        <label title="Playback speed">
+          <svg
+            class="speed-icon"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="1.8"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+            aria-hidden="true"
+          >
+            <path d="M4.3 18a9 9 0 1 1 15.4 0H4.3Z" /><path d="m12 14 4-4" /><circle cx="12" cy="14" r="1" />
+          </svg><select
+            value={playback.dynamic ? "dynamic" : String(playback.speed)}
+            aria-label="Playback speed"
+            onchange={(e) => {
+              const value = e.currentTarget.value;
+              playback!.dynamic = value === "dynamic";
+              if (value !== "dynamic") playback!.speed = Number(value);
+            }}
+          >
+            <option value="dynamic">Dynamic (up to {playback.speed}×)</option>
+            {#each [1, 2, 5, 10, 60, 100, 600, 3600, 14400] as speed}<option value={String(speed)}>{speed}×</option>{/each}
+          </select>
+        </label>
       </section>
     {/if}
 
@@ -811,108 +1008,489 @@
 </div>
 
 <style>
-  .app { display: flex; flex-direction: column; height: 100%; }
-  header { display: flex; flex-wrap: wrap; gap: 6px 12px; align-items: center; justify-content: space-between;
+  .app {
+    display: flex;
+    flex-direction: column;
+    height: 100%;
+  }
+  header {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px 12px;
+    align-items: center;
+    justify-content: space-between;
     padding: 6px max(12px, env(safe-area-inset-right)) 6px max(12px, env(safe-area-inset-left));
-    border-bottom: 1px solid var(--line); background: var(--panel); z-index: 3; }
-  .brand { display: flex; align-items: center; gap: 8px; min-width: 0; }
-  .brand svg { width: 22px; height: 22px; color: var(--accent); flex: none; }
-  h1 { font-size: 16px; margin: 0; font-weight: 600; }
-  .title { color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-  .source-link { color: var(--accent); font-size: 12px; white-space: nowrap; }
-  .tools { display: flex; flex-wrap: wrap; gap: 4px; align-items: center; }
-  .tools > button, .tools > .button, .tools > form button, .menu summary { padding: 4px 7px; }
-  .tools input:not([type]) { width: 160px; padding: 4px 7px; }
-  .github { display: inline-flex; align-items: center; }
-  .github svg { width: 16px; height: 16px; }
-  form { display: flex; gap: 4px; }
-  .status { font: 600 11px var(--mono); text-transform: uppercase; color: var(--muted); }
-  .status[data-state="live"] { color: var(--ok); }
-  .status[data-state="error"] { color: var(--crit); }
-  .menu { position: relative; }
-  .menu summary { list-style: none; }
-  .menu summary::-webkit-details-marker { display: none; }
-  .chevron { font-size: 1.3em; line-height: 0; vertical-align: -0.05em; }
-  .menu > div { top: calc(100% + 4px); left: 0; display: grid; gap: 4px; padding: 6px; width: max-content; max-width: min(360px, 90vw); }
-  .menu:not(:has(.open-list)) > div { left: auto; right: 0; }
-  .menu > div button, .menu > div .button, .sample-menu summary { display: block; width: 100%; border: 0; border-radius: 4px;
-    background: transparent; color: var(--ink); padding: 5px 8px; text-align: left; text-decoration: none; cursor: pointer; }
-  .menu > div button:hover, .menu > div .button:hover, .sample-menu summary:hover { background: color-mix(in srgb, var(--accent) 12%, transparent); }
-  .menu > div button.on { background: color-mix(in srgb, var(--accent) 18%, transparent); color: var(--ink); }
-  .sample-menu { max-height: min(65vh, 500px); overflow: auto; }
-  .sample-menu button, .menu-heading { display: block; width: 100%; }
-  .sample-menu button { padding-left: 20px; }
-  .menu-heading { padding: 8px 8px 3px; color: var(--muted); font: 600 11px var(--mono); text-transform: uppercase; }
+    border-bottom: 1px solid var(--line);
+    background: var(--panel);
+    z-index: 3;
+  }
+  .brand {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    min-width: 0;
+  }
+  .brand svg {
+    width: 22px;
+    height: 22px;
+    color: var(--accent);
+    flex: none;
+  }
+  h1 {
+    font-size: 16px;
+    margin: 0;
+    font-weight: 600;
+  }
+  .title {
+    color: var(--muted);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .source-link {
+    color: var(--accent);
+    font-size: 12px;
+    white-space: nowrap;
+  }
+  .tools {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px;
+    align-items: center;
+  }
+  .tools > button,
+  .tools > .button,
+  .tools > form button,
+  .menu summary {
+    padding: 4px 7px;
+  }
+  .tools input:not([type]) {
+    width: 160px;
+    padding: 4px 7px;
+  }
+  .github {
+    display: inline-flex;
+    align-items: center;
+  }
+  .github svg {
+    width: 16px;
+    height: 16px;
+  }
+  form {
+    display: flex;
+    gap: 4px;
+  }
+  .status {
+    font: 600 11px var(--mono);
+    text-transform: uppercase;
+    color: var(--muted);
+  }
+  .status[data-state="live"] {
+    color: var(--ok);
+  }
+  .status[data-state="error"] {
+    color: var(--crit);
+  }
+  .menu {
+    position: relative;
+  }
+  .menu summary {
+    list-style: none;
+  }
+  .menu summary::-webkit-details-marker {
+    display: none;
+  }
+  .chevron {
+    font-size: 1.3em;
+    line-height: 0;
+    vertical-align: -0.05em;
+  }
+  .menu > div {
+    top: calc(100% + 4px);
+    left: 0;
+    display: grid;
+    gap: 4px;
+    padding: 6px;
+    width: max-content;
+    max-width: min(360px, 90vw);
+  }
+  .menu:not(:has(.open-list)) > div {
+    left: auto;
+    right: 0;
+  }
+  .menu > div button,
+  .menu > div .button,
+  .sample-menu summary {
+    display: block;
+    width: 100%;
+    border: 0;
+    border-radius: 4px;
+    background: transparent;
+    color: var(--ink);
+    padding: 5px 8px;
+    text-align: left;
+    text-decoration: none;
+    cursor: pointer;
+  }
+  .menu > div button:hover,
+  .menu > div .button:hover,
+  .sample-menu summary:hover {
+    background: color-mix(in srgb, var(--accent) 12%, transparent);
+  }
+  .menu > div button.on {
+    background: color-mix(in srgb, var(--accent) 18%, transparent);
+    color: var(--ink);
+  }
+  .sample-menu {
+    max-height: min(65vh, 500px);
+    overflow: auto;
+  }
+  .sample-menu button,
+  .menu-heading {
+    display: block;
+    width: 100%;
+  }
+  .sample-menu button {
+    padding-left: 20px;
+  }
+  .menu-heading {
+    padding: 8px 8px 3px;
+    color: var(--muted);
+    font: 600 11px var(--mono);
+    text-transform: uppercase;
+  }
 
-  main { position: relative; flex: 1; min-height: 0; }
-  .stage { position: absolute; inset: 0; background: var(--scene); }
-  .stage :global(canvas) { display: block; cursor: grab; touch-action: none; }
+  main {
+    position: relative;
+    flex: 1;
+    min-height: 0;
+  }
+  .stage {
+    position: absolute;
+    inset: 0;
+    background: var(--scene);
+  }
+  .stage :global(canvas) {
+    display: block;
+    cursor: grab;
+    touch-action: none;
+  }
 
-  .views { top: 12px; left: max(16px, env(safe-area-inset-left)); display: flex; gap: 4px; padding: 4px; }
-  .zoom { right: max(16px, env(safe-area-inset-right)); bottom: max(16px, env(safe-area-inset-bottom)); display: flex; gap: 4px; padding: 4px; }
-  .views button, .zoom button { border: none; min-width: 32px; }
-  .inspecting .zoom { right: max(352px, calc(env(safe-area-inset-right) + 336px)); }
-  .filter { top: 60px; left: max(16px, env(safe-area-inset-left)); width: min(320px, calc(100% - 32px));
-    max-height: calc(100% - 200px); overflow: auto; padding: 12px; display: grid; gap: 8px; z-index: 2; }
-  .filter input:not([type]) { width: 100%; }
-  .filter label { display: grid; gap: 4px; font-size: 12px; color: var(--muted); }
-  .filter h3 { margin: 4px 0 0; }
-  .chips { display: flex; flex-wrap: wrap; gap: 4px; }
-  .chips button { font-size: 12px; padding: 2px 10px; border-radius: 99px; }
-  .filter .actions { justify-content: space-between; align-items: center; font-size: 12px; color: var(--muted); }
+  .views {
+    top: 12px;
+    left: max(16px, env(safe-area-inset-left));
+    display: flex;
+    gap: 4px;
+    padding: 4px;
+  }
+  .zoom {
+    right: max(16px, env(safe-area-inset-right));
+    bottom: max(16px, env(safe-area-inset-bottom));
+    display: flex;
+    gap: 4px;
+    padding: 4px;
+  }
+  .views button,
+  .zoom button {
+    border: none;
+    min-width: 32px;
+  }
+  .inspecting .zoom {
+    right: max(352px, calc(env(safe-area-inset-right) + 336px));
+  }
+  .filter {
+    top: 60px;
+    left: max(16px, env(safe-area-inset-left));
+    width: min(320px, calc(100% - 32px));
+    max-height: calc(100% - 200px);
+    overflow: auto;
+    padding: 12px;
+    display: grid;
+    gap: 8px;
+    z-index: 2;
+  }
+  .filter input:not([type]) {
+    width: 100%;
+  }
+  .filter label {
+    display: grid;
+    gap: 4px;
+    font-size: 12px;
+    color: var(--muted);
+  }
+  .filter h3 {
+    margin: 4px 0 0;
+  }
+  .chips {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px;
+  }
+  .chips button {
+    font-size: 12px;
+    padding: 2px 10px;
+    border-radius: 99px;
+  }
+  .filter .actions {
+    justify-content: space-between;
+    align-items: center;
+    font-size: 12px;
+    color: var(--muted);
+  }
 
-  .legend { left: max(16px, env(safe-area-inset-left)); bottom: max(16px, env(safe-area-inset-bottom)); padding: 8px 12px; font-size: 12px; display: grid; gap: 4px; max-width: 340px; }
-  .panel-head { display: flex; justify-content: space-between; align-items: center; gap: 16px; }
-  .fold { border: none; padding: 0; font: 600 11px var(--mono); text-transform: uppercase; color: var(--muted); text-align: left; }
-  .link { border: none; padding: 0; font-size: 12px; color: var(--accent); text-decoration: underline; }
-  .keys { display: flex; flex-wrap: wrap; gap: 4px 10px; color: var(--muted); }
-  .keys[role="group"] { gap: 4px; }
-  .pill { font-size: 12px; padding: 1px 8px; border-radius: 99px; color: var(--muted); }
-  .pill.active { border-color: var(--accent); color: var(--ink); background: color-mix(in srgb, var(--accent) 18%, transparent); }
-  .hint { color: var(--muted); font-size: 11px; }
-  .ramp { display: inline-block; width: 28px; height: 6px; border-radius: 3px; margin-right: 6px; background: linear-gradient(90deg, var(--flow), var(--accent)); }
+  .legend {
+    left: max(16px, env(safe-area-inset-left));
+    bottom: max(16px, env(safe-area-inset-bottom));
+    padding: 8px 12px;
+    font-size: 12px;
+    display: grid;
+    gap: 4px;
+    max-width: 340px;
+  }
+  .panel-head {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 16px;
+  }
+  .fold {
+    border: none;
+    padding: 0;
+    font: 600 11px var(--mono);
+    text-transform: uppercase;
+    color: var(--muted);
+    text-align: left;
+  }
+  .link {
+    border: none;
+    padding: 0;
+    font-size: 12px;
+    color: var(--accent);
+    text-decoration: underline;
+  }
+  .keys {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px 10px;
+    color: var(--muted);
+  }
+  .keys[role="group"] {
+    gap: 4px;
+  }
+  .pill {
+    font-size: 12px;
+    padding: 1px 8px;
+    border-radius: 99px;
+    color: var(--muted);
+  }
+  .pill.active {
+    border-color: var(--accent);
+    color: var(--ink);
+    background: color-mix(in srgb, var(--accent) 18%, transparent);
+  }
+  .hint {
+    color: var(--muted);
+    font-size: 11px;
+  }
+  .ramp {
+    display: inline-block;
+    width: 28px;
+    height: 6px;
+    border-radius: 3px;
+    margin-right: 6px;
+    background: linear-gradient(90deg, var(--flow), var(--accent));
+  }
 
-  .mode { top: 56px; left: 50%; transform: translateX(-50%); width: max-content; max-width: calc(100% - 32px); padding: 6px 12px; font-size: 13px;
-    display: flex; flex-wrap: wrap; gap: 4px 8px; align-items: center; z-index: 3; }
-  .mode button { font-size: 12px; padding: 2px 10px; }
-  .added { color: #10b981; }
-  .toast { bottom: max(16px, env(safe-area-inset-bottom)); left: 50%; transform: translateX(-50%); padding: 8px 14px; font-size: 13px; z-index: 5; }
+  .mode {
+    top: 56px;
+    left: 50%;
+    transform: translateX(-50%);
+    width: max-content;
+    max-width: calc(100% - 32px);
+    padding: 6px 12px;
+    font-size: 13px;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px 8px;
+    align-items: center;
+    z-index: 3;
+  }
+  .mode button {
+    font-size: 12px;
+    padding: 2px 10px;
+  }
+  .added {
+    color: #10b981;
+  }
+  .toast {
+    bottom: max(16px, env(safe-area-inset-bottom));
+    left: 50%;
+    transform: translateX(-50%);
+    padding: 8px 14px;
+    font-size: 13px;
+    z-index: 5;
+  }
 
-  .tip { pointer-events: none; padding: 8px 10px; display: grid; gap: 2px; max-width: 300px; z-index: 5; position: fixed; }
-  .tip span { color: var(--muted); font: 12px var(--mono); }
-  .tip em { font-style: normal; font: 600 12px var(--mono); }
+  .tip {
+    pointer-events: none;
+    padding: 8px 10px;
+    display: grid;
+    gap: 2px;
+    max-width: 300px;
+    z-index: 5;
+    position: fixed;
+  }
+  .tip span {
+    color: var(--muted);
+    font: 12px var(--mono);
+  }
+  .tip em {
+    font-style: normal;
+    font: 600 12px var(--mono);
+  }
 
-  .log { right: max(16px, env(safe-area-inset-right)); top: 12px; width: min(480px, calc(100% - 32px)); padding: 8px 10px;
-    font-size: 12px; display: grid; gap: 6px; }
-  .log.expanded { height: min(300px, 45%); grid-template-rows: auto minmax(0, 1fr); }
-  .log-entries { overflow-y: auto; display: grid; align-content: start; gap: 6px; }
-  .log-entry { display: grid; grid-template-columns: auto 8px minmax(0, 1fr); align-items: start; gap: 6px; }
-  .log-entry time { color: var(--muted); font: 11px var(--mono); white-space: nowrap; }
-  .log-entry .dot { margin: 4px 0 0; }
-  .log-entry span { min-width: 0; overflow-wrap: anywhere; }
-  .log.covered { display: none; }
-  .timeline { left: 16px; right: 16px; bottom: max(12px, env(safe-area-inset-bottom)); padding: 8px; display: flex; align-items: center; gap: 8px; z-index: 3; }
-  .timeline input[type="range"] { flex: 1; min-width: 60px; }
-  .timeline time, .timeline label { font: 11px var(--mono); white-space: nowrap; }
-  .timeline label { display: flex; align-items: center; gap: 4px; }
-  .speed-icon { width: 18px; height: 18px; flex: none; }
-  .pace { color: var(--muted); font-size: 11px; white-space: nowrap; }
-  .has-timeline .legend, .has-timeline .zoom { bottom: 74px; }
+  .log {
+    right: max(16px, env(safe-area-inset-right));
+    top: 12px;
+    width: min(480px, calc(100% - 32px));
+    padding: 8px 10px;
+    font-size: 12px;
+    display: grid;
+    gap: 6px;
+  }
+  .log.expanded {
+    height: min(300px, 45%);
+    grid-template-rows: auto minmax(0, 1fr);
+  }
+  .log-entries {
+    overflow-y: auto;
+    display: grid;
+    align-content: start;
+    gap: 6px;
+  }
+  .log-entry {
+    display: grid;
+    grid-template-columns: auto 8px minmax(0, 1fr);
+    align-items: start;
+    gap: 6px;
+  }
+  .log-entry time {
+    color: var(--muted);
+    font: 11px var(--mono);
+    white-space: nowrap;
+  }
+  .log-entry .dot {
+    margin: 4px 0 0;
+  }
+  .log-entry span {
+    min-width: 0;
+    overflow-wrap: anywhere;
+  }
+  .log.covered {
+    display: none;
+  }
+  .timeline {
+    left: 16px;
+    right: 16px;
+    bottom: max(12px, env(safe-area-inset-bottom));
+    padding: 8px;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    z-index: 3;
+  }
+  .timeline input[type="range"] {
+    flex: 1;
+    min-width: 60px;
+  }
+  .timeline time,
+  .timeline label {
+    font: 11px var(--mono);
+    white-space: nowrap;
+  }
+  .timeline label {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+  }
+  .speed-icon {
+    width: 18px;
+    height: 18px;
+    flex: none;
+  }
+  .pace {
+    color: var(--muted);
+    font-size: 11px;
+    white-space: nowrap;
+  }
+  .has-timeline .legend,
+  .has-timeline .zoom {
+    bottom: 74px;
+  }
 
-  .error { top: 12px; left: 50%; transform: translateX(-50%); padding: 8px 12px; color: var(--crit); display: flex; gap: 10px; align-items: center; z-index: 4; max-width: calc(100% - 32px); }
-  .error button { border: none; color: inherit; }
-  .drop { position: absolute; inset: 12px; border: 2px dashed var(--accent); border-radius: 12px; display: grid; place-items: center; padding: 16px; text-align: center;
-    font-size: 18px; background: color-mix(in srgb, var(--scene) 80%, transparent); z-index: 6; }
+  .error {
+    top: 12px;
+    left: 50%;
+    transform: translateX(-50%);
+    padding: 8px 12px;
+    color: var(--crit);
+    display: flex;
+    gap: 10px;
+    align-items: center;
+    z-index: 4;
+    max-width: calc(100% - 32px);
+  }
+  .error button {
+    border: none;
+    color: inherit;
+  }
+  .drop {
+    position: absolute;
+    inset: 12px;
+    border: 2px dashed var(--accent);
+    border-radius: 12px;
+    display: grid;
+    place-items: center;
+    padding: 16px;
+    text-align: center;
+    font-size: 18px;
+    background: color-mix(in srgb, var(--scene) 80%, transparent);
+    z-index: 6;
+  }
 
   @media (max-width: 720px) {
-    .legend .keys:not([role="group"]), .legend .hint { display: none; }
-    .log { width: min(480px, calc(100% - 180px)); }
-    .log-entry { grid-template-columns: 8px minmax(0, 1fr); }
-    .log-entry time { grid-column: 1 / -1; white-space: normal; overflow-wrap: anywhere; }
-    .inspecting .zoom { right: max(16px, env(safe-area-inset-right)); bottom: 46%; }
-    .timeline { flex-wrap: wrap; }
-    .timeline input[type="range"] { order: 5; flex-basis: 100%; }
-    .has-timeline .legend, .has-timeline .zoom { bottom: 110px; }
-    .has-timeline.inspecting .zoom { bottom: max(46%, 110px); }
+    .legend .keys:not([role="group"]),
+    .legend .hint {
+      display: none;
+    }
+    .log {
+      width: min(480px, calc(100% - 180px));
+    }
+    .log-entry {
+      grid-template-columns: 8px minmax(0, 1fr);
+    }
+    .log-entry time {
+      grid-column: 1 / -1;
+      white-space: normal;
+      overflow-wrap: anywhere;
+    }
+    .inspecting .zoom {
+      right: max(16px, env(safe-area-inset-right));
+      bottom: 46%;
+    }
+    .timeline {
+      flex-wrap: wrap;
+    }
+    .timeline input[type="range"] {
+      order: 5;
+      flex-basis: 100%;
+    }
+    .has-timeline .legend,
+    .has-timeline .zoom {
+      bottom: 110px;
+    }
+    .has-timeline.inspecting .zoom {
+      bottom: max(46%, 110px);
+    }
   }
 </style>

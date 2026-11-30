@@ -56,7 +56,11 @@ export function diffTopology(base: Infra, target: Infra): TopologyDiff {
   const touched = new Map<string, PropChange[]>();
   const names = new Map([...base.nodes, ...target.nodes].map((n) => [n.id, n.label]));
   const touch = (e: Edge, what: (end: "from" | "to") => PropChange) => {
-    for (const [id, end] of [[e.from, "to"], [e.to, "from"]] as const) touched.set(id, [...(touched.get(id) ?? []), what(end)]);
+    for (const [id, end] of [
+      [e.from, "to"],
+      [e.to, "from"],
+    ] as const)
+      touched.set(id, [...(touched.get(id) ?? []), what(end)]);
   };
   const link = (e: Edge, end: "from" | "to") => `${end === "to" ? "calls" : "called by"} ${names.get(e[end]) ?? e[end]}`;
   for (const e of target.edges) {
@@ -67,7 +71,7 @@ export function diffTopology(base: Infra, target: Infra): TopologyDiff {
     else for (const d of differences) touch(e, (end) => ({ ...d, key: `${link(e, end)}: ${d.key}` }));
   }
   const goneEdges = base.edges.filter((e) => !newEdges.has(e.id));
-  for (const e of goneEdges) edges.set(e.id, "removed"), touch(e, (end) => ({ key: link(e, end), before: "linked" }));
+  for (const e of goneEdges) (edges.set(e.id, "removed"), touch(e, (end) => ({ key: link(e, end), before: "linked" })));
 
   const nodes = new Map<string, Change>();
   const changes = new Map<string, PropChange[]>();

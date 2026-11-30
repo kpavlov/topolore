@@ -1,7 +1,7 @@
 /** `terraform show -json` of a state or a plan, and Terraform written as `.tf.json`. */
-import { terraformKind } from "../lib/catalog.ts";
-import { Ref, type Block, type Value } from "../lib/hcl.ts";
-import { edgeId, normalize, type Edge, type Infra, type InfraNode } from "../lib/model.ts";
+import { terraformKind } from "./kinds.ts";
+import { Ref, type Block, type Value } from "../hcl.ts";
+import { edgeId, normalize, type Edge, type Infra, type InfraNode } from "../../model.ts";
 
 // Terraform's documents are deep and loosely typed; every access below allows for a missing field.
 type Obj = Record<string, any>;
@@ -139,8 +139,7 @@ function toInfra(resources: Resource[], links: [string, string][], path: string)
   });
   const ids = new Set(nodes.map((n) => n.id));
   const edges = new Map<string, Edge>();
-  for (const [from, to] of links)
-    if (from !== to && ids.has(from) && ids.has(to)) edges.set(edgeId(from, to), { id: edgeId(from, to), from, to });
+  for (const [from, to] of links) if (from !== to && ids.has(from) && ids.has(to)) edges.set(edgeId(from, to), { id: edgeId(from, to), from, to });
   return normalize({ nodes, edges: [...edges.values()] });
 }
 
@@ -176,7 +175,8 @@ export function parseTerraformJson(data: Obj, path = ""): { infra: Infra; diff?:
       const values = mask(after, after_sensitive) as Obj;
       for (const key of Object.keys(after)) {
         const changed = before && JSON.stringify(before[key]) !== JSON.stringify(after[key]);
-        if (changed && JSON.stringify(values[key]) !== JSON.stringify(after[key])) values[key] = mask(after[key], after_sensitive?.[key], () => "(sensitive, changed)");
+        if (changed && JSON.stringify(values[key]) !== JSON.stringify(after[key]))
+          values[key] = mask(after[key], after_sensitive?.[key], () => "(sensitive, changed)");
       }
       for (const [key, unknown] of Object.entries(after_unknown ?? {})) if (unknown === true) values[key] = "(known after apply)";
       return { ...common(c), values, depends_on: planned.get(c.address)?.depends_on };
@@ -200,10 +200,7 @@ export function parseTerraformJson(data: Obj, path = ""): { infra: Infra; diff?:
 /** The raw entry for one resource, wherever the document keeps it. */
 export function findResource(data: Obj, address: string): unknown {
   const modules = [data.values, data.planned_values, data.prior_state?.values].map((v) => v?.root_module);
-  return (
-    data.resource_changes?.find((c: Obj) => c.address === address) ??
-    modules.flatMap(resourcesIn).find((r) => r.address === address)
-  );
+  return data.resource_changes?.find((c: Obj) => c.address === address) ?? modules.flatMap(resourcesIn).find((r) => r.address === address);
 }
 
 /** `.tf.json` configuration as the same blocks the HCL reader makes, so both resolve references together. */

@@ -22,13 +22,13 @@ Alternatively, use relative time:
 
 Updates apply in order. IDs must refer to the loaded topology or to earlier updates. Invalid recordings are rejected before playback.
 
-| Type | Purpose | Example |
-| --- | --- | --- |
-| `node` | Update a node; an unknown ID with `kind` adds one. | `{"type":"node","id":"worker-2","kind":"aws.ec2","parent":"vpc"}` |
-| `edge` | Update a link by `id`, or add one with existing `from` and `to` nodes. The default ID is `from->to`. | `{"type":"edge","from":"api","to":"worker-2","rps":200}` |
-| `group` | Add or update a container; `parent` names another group. | `{"type":"group","id":"vpc","label":"VPC","kind":"aws.vpc"}` |
-| `remove` | Remove a node, empty group, or edge. Removing a node also removes its links. | `{"type":"remove","id":"api->worker-1","message":"Traffic moved"}` |
-| `snapshot` | Replace the supplied topology arrays (`nodes`, `edges`, `groups`); omitted arrays are retained. | `{"type":"snapshot","nodes":[],"edges":[],"groups":[]}` |
+| Type       | Purpose                                                                                              | Example                                                            |
+| ---------- | ---------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------ |
+| `node`     | Update a node; an unknown ID with `kind` adds one.                                                   | `{"type":"node","id":"worker-2","kind":"aws.ec2","parent":"vpc"}`  |
+| `edge`     | Update a link by `id`, or add one with existing `from` and `to` nodes. The default ID is `from->to`. | `{"type":"edge","from":"api","to":"worker-2","rps":200}`           |
+| `group`    | Add or update a container; `parent` names another group.                                             | `{"type":"group","id":"vpc","label":"VPC","kind":"aws.vpc"}`       |
+| `remove`   | Remove a node, empty group, or edge. Removing a node also removes its links.                         | `{"type":"remove","id":"api->worker-1","message":"Traffic moved"}` |
+| `snapshot` | Replace the supplied topology arrays (`nodes`, `edges`, `groups`); omitted arrays are retained.      | `{"type":"snapshot","nodes":[],"edges":[],"groups":[]}`            |
 
 Node states are `ok`, `degraded`, `down`, `fire`, and `unknown`; edge states are `ok`, `slow`, `broken`, and `idle`. A `message` describes an event. Node `metrics` are merged with existing metrics; edge fields such as `rps`, `latencyMs`, `errorRate`, and `speed` update traffic. To switch a path, remove the old edge and add a new one. Existing edge endpoints cannot be changed in place.
 

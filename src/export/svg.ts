@@ -6,13 +6,20 @@ export interface Drawing {
   height: number;
   theme: { bg: string; ink: string; muted: string; line: string };
   /** Plates, lowest first. */
-  groups: { points: Point[]; fill: string; label: string; at: Point }[];
+  groups: { points: Point[]; fill: string; opacity?: number; label: string; at: Point }[];
   edges: { points: Point[]; color: string; opacity: number; dashed: boolean }[];
   /** Farthest first, so nearer ones paint over them. */
   nodes: {
-    side: Point[]; top: Point[]; color: string; opacity: number; dashed: boolean;
-    ring?: string; badge?: { text: string; color: string };
-    label: string; note?: string; at: Point;
+    side: Point[];
+    top: Point[];
+    color: string;
+    opacity: number;
+    dashed: boolean;
+    ring?: string;
+    badge?: { text: string; color: string };
+    label: string;
+    note?: string;
+    at: Point;
   }[];
 }
 
@@ -27,7 +34,11 @@ const path = (points: Point[]) => points.map(([x, y]) => `${x.toFixed(1)},${y.to
 export function toSvg(drawing: Drawing): string {
   const { theme, groups, edges, nodes } = drawing;
   // The whole topology, even what is panned or zoomed out of view.
-  const all = [...groups.flatMap((g) => g.points), ...edges.flatMap((e) => e.points), ...nodes.flatMap((n) => [...n.side, ...n.top, [n.at[0], n.at[1] + 30] as Point])];
+  const all = [
+    ...groups.flatMap((g) => g.points),
+    ...edges.flatMap((e) => e.points),
+    ...nodes.flatMap((n) => [...n.side, ...n.top, [n.at[0], n.at[1] + 30] as Point]),
+  ];
   if (!all.length) all.push([0, 0], [drawing.width, drawing.height]);
   const bound = (axis: 0 | 1, pick: (a: number, b: number) => number) => all.reduce((m, p) => pick(m, p[axis]), all[0][axis]);
   const pad = 60;
@@ -42,7 +53,10 @@ export function toSvg(drawing: Drawing): string {
     `<svg xmlns="http://www.w3.org/2000/svg" width="${w.toFixed(0)}" height="${h.toFixed(0)}" viewBox="${x.toFixed(1)} ${y.toFixed(1)} ${w.toFixed(1)} ${h.toFixed(1)}" font-family="IBM Plex Sans, system-ui, sans-serif">`,
     `<rect x="${x.toFixed(1)}" y="${y.toFixed(1)}" width="${w.toFixed(1)}" height="${h.toFixed(1)}" fill="${theme.bg}"/>`,
   ];
-  for (const g of groups) out.push(`<polygon points="${path(g.points)}" fill="${g.fill}" stroke="${theme.line}"/>`);
+  for (const g of groups)
+    out.push(
+      `<polygon points="${path(g.points)}" fill="${g.fill}"${g.opacity !== undefined && g.opacity < 1 ? ` fill-opacity="${g.opacity}"` : ""} stroke="${theme.line}"/>`,
+    );
   for (const g of groups) out.push(text(g.at, g.label.toUpperCase(), 11, theme.muted, ' font-weight="600"'));
   for (const e of edges) {
     const [a, b] = [e.points.at(-3) ?? e.points[0], e.points.at(-2) ?? e.points.at(-1)!];
@@ -66,7 +80,9 @@ export function toSvg(drawing: Drawing): string {
     if (n.badge) {
       const [bx, by] = [Math.max(...n.top.map((p) => p[0])), Math.min(...n.top.map((p) => p[1]))];
       out.push(`<circle cx="${bx.toFixed(1)}" cy="${by.toFixed(1)}" r="9" fill="${n.badge.color}"/>`);
-      out.push(`<text x="${bx.toFixed(1)}" y="${(by + 3.5).toFixed(1)}" font-size="10" font-weight="600" fill="#ffffff" text-anchor="middle">${escape(n.badge.text)}</text>`);
+      out.push(
+        `<text x="${bx.toFixed(1)}" y="${(by + 3.5).toFixed(1)}" font-size="10" font-weight="600" fill="#ffffff" text-anchor="middle">${escape(n.badge.text)}</text>`,
+      );
     }
     out.push("</g>");
   }

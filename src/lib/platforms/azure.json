@@ -1,0 +1,5 @@
+{
+  "source": "Azure Public Service Icons: coloured per service, not per category; networking and messaging share no colour",
+  "colors": { "compute": "#0078D4", "data": "#005BA1", "storage": "#37C2B1", "security": "#FF9300" },
+  "group": "#0078D4"
+}

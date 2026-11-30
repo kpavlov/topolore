@@ -1,0 +1,16 @@
+{
+  "source": "AWS Architecture Icons: category colours for resources, group colours for groups",
+  "colors": { "compute": "#ED7100", "data": "#C925D1", "storage": "#7AA116", "network": "#8C4FFF", "messaging": "#E7157B", "security": "#DD344C" },
+  "group": "#FF9900",
+  "groups": {
+    "account": "#E7157B",
+    "region": "#00A4A6",
+    "availability-zone": "#00A4A6",
+    "vpc": "#8C4FFF",
+    "subnet": "#00A4A6",
+    "public-subnet": "#7AA116",
+    "private-subnet": "#00A4A6",
+    "security-group": "#DD344C",
+    "autoscaling-group": "#ED7100"
+  }
+}

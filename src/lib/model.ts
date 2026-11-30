@@ -70,7 +70,9 @@ export function capacityLabel(node: InfraNode): string {
     typeof kind === "string" && kind ? kind : undefined,
     typeof group === "string" && group ? `ASG ${group}` : undefined,
     count(min) && count(max) ? `min ${min} · max ${max}` : undefined,
-  ].filter(Boolean).join(" · ");
+  ]
+    .filter(Boolean)
+    .join(" · ");
 }
 
 /** One message from the update stream. Unknown ids that carry a `kind` add a node or an edge. */
@@ -123,7 +125,9 @@ export function normalize(raw: unknown): Infra {
       throw new Error("Each topology link needs a label and URL.");
     try {
       if (!["https:", "http:"].includes(new URL(link.url).protocol)) throw new Error();
-    } catch { throw new Error(`Topology link "${link.label}" needs an absolute HTTP or HTTPS URL.`); }
+    } catch {
+      throw new Error(`Topology link "${link.label}" needs an absolute HTTP or HTTPS URL.`);
+    }
     return { label: link.label, url: link.url };
   });
   const groups = (data.groups ?? []).map((g) => ({ ...g, label: g.label ?? g.id }));
@@ -134,8 +138,7 @@ export function normalize(raw: unknown): Infra {
     for (const key of ["id", "label", "kind", "parent"] as const)
       if (item[key] != null && typeof item[key] !== "string") throw new Error(`"${key}" of "${item.id}" must be text.`);
     if (!item.id) throw new Error(`A ${"kind" in item ? "node" : "group"} has no id.`);
-    if (item.parent && !groups.some((g) => g.id === item.parent))
-      throw new Error(`"${item.id}" sits in "${item.parent}", which is not a group.`);
+    if (item.parent && !groups.some((g) => g.id === item.parent)) throw new Error(`"${item.id}" sits in "${item.parent}", which is not a group.`);
   }
   for (const g of groups) {
     const seen = new Set<string>();
@@ -145,8 +148,7 @@ export function normalize(raw: unknown): Infra {
     }
   }
   const edges = (data.edges ?? []).map((e) => {
-    for (const end of [e.from, e.to])
-      if (!nodes.some((n) => n.id === end)) throw new Error(`Edge ${e.from} → ${e.to} names "${end}", which is not a node.`);
+    for (const end of [e.from, e.to]) if (!nodes.some((n) => n.id === end)) throw new Error(`Edge ${e.from} → ${e.to} names "${end}", which is not a node.`);
     return { ...e, id: e.id ?? edgeId(e.from, e.to), state: e.state ?? "ok" };
   });
   return { title: data.title, links, groups, nodes, edges };
@@ -245,4 +247,8 @@ export function highlighted(infra: Infra, terms: string[]): Set<string> {
 }
 
 /** `a, b,c` → `["a", "b", "c"]`. */
-export const splitTerms = (text: string | null | undefined) => (text ?? "").split(",").map((t) => t.trim()).filter(Boolean);
+export const splitTerms = (text: string | null | undefined) =>
+  (text ?? "")
+    .split(",")
+    .map((t) => t.trim())
+    .filter(Boolean);

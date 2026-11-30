@@ -1,5 +1,6 @@
 <script lang="ts">
-  import { detectFormat, type SourceFile } from "../parsers/index.ts";
+  import { detectFormat } from "../lib/parsers/detect.ts";
+  import type { SourceFile } from "../lib/parsers/index.ts";
   import type { Infra } from "../lib/model.ts";
 
   interface Props {
@@ -46,7 +47,10 @@
 <dialog bind:this={dialog} aria-label="Source">
   <form onsubmit={apply}>
     <h2>Source</h2>
-    <p>HCL, Terraform or OpenTofu (also <code>show -json</code> and <code>graph</code> output), CloudFormation or CDK, AWS tagging API output, docker compose, Kubernetes or JSON. It is read in the browser and never uploaded.</p>
+    <p>
+      HCL, Terraform or OpenTofu (also <code>show -json</code> and <code>graph</code> output), CloudFormation or CDK, AWS tagging API output, docker compose, Kubernetes
+      or JSON. It is read in the browser and never uploaded.
+    </p>
     <div class="row">
       <label class="button">Load files<input type="file" multiple hidden onchange={(e) => pick(e.currentTarget)} /></label>
       <label class="button">Load folder<input type="file" webkitdirectory multiple hidden onchange={(e) => pick(e.currentTarget)} /></label>
@@ -57,7 +61,11 @@
       {/if}
     </div>
     {#if files[current]}
-      <textarea bind:value={files[current].text} spellcheck="false" aria-label="Source" placeholder={'node "api" { kind = "aws.lambda"  calls = ["db"] }\nnode "db" { kind = "aws.rds" }'}></textarea>
+      <textarea
+        bind:value={files[current].text}
+        spellcheck="false"
+        aria-label="Source"
+        placeholder={'node "api" { kind = "aws.lambda"  calls = ["db"] }\nnode "db" { kind = "aws.rds" }'}></textarea>
     {/if}
     {#if error}<p class="crit" role="alert">{error}</p>{/if}
     <div class="actions">
@@ -68,6 +76,13 @@
 </dialog>
 
 <style>
-  .row { display: flex; flex-wrap: wrap; gap: 6px; }
-  select { min-width: 0; max-width: 100%; }
+  .row {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+  }
+  select {
+    min-width: 0;
+    max-width: 100%;
+  }
 </style>

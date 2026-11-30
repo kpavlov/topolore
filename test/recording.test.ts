@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { normalize, applyUpdate, capacityLabel } from "../src/lib/model.ts";
-import { parseHcl } from "../src/lib/hcl.ts";
+import { parseHcl } from "../src/lib/parsers/hcl.ts";
 import { advanceRecording, recording, recordingState } from "../src/lib/stream.ts";
 import { nodeEvents } from "../src/graph/node-events.ts";
 import { checkUpdate } from "../src/lib/mcp.ts";
@@ -10,19 +10,26 @@ import { checkUpdate } from "../src/lib/mcp.ts";
 import { proxy, snapshot } from "svelte/internal/client";
 
 test("recording timestamps use UTC by default and honor offsets", () => {
-  const data = recording([
-    '{"at":"2024-07-30T12:00:00","type":"node","id":"a","state":"ok"}',
-    '{"at":"2024-07-30T15:30:00+02:00","type":"node","id":"a","state":"down"}',
-    '{"type":"node","id":"a","state":"ok"}',
-  ].join("\n"));
+  const data = recording(
+    [
+      '{"at":"2024-07-30T12:00:00","type":"node","id":"a","state":"ok"}',
+      '{"at":"2024-07-30T15:30:00+02:00","type":"node","id":"a","state":"down"}',
+      '{"type":"node","id":"a","state":"ok"}',
+    ].join("\n"),
+  );
   assert.equal(data.start, Date.parse("2024-07-30T12:00:00Z"));
-  assert.deepEqual(data.events.map(([at]) => at), [0, 5400, 5400]);
+  assert.deepEqual(
+    data.events.map(([at]) => at),
+    [0, 5400, 5400],
+  );
   assert.throws(() => recording('{"at":"bad","type":"node"}'), /Line 1/);
   assert.throws(() => recording('{"t":2,"type":"node"}\n{"t":1,"type":"node"}'), /chronological/);
 });
 
 test("playback spaces simultaneous and nearby events without slowing large gaps", () => {
-  const { events } = recording('{"t":0,"type":"node","id":"a","state":"ok"}\n{"t":0,"type":"node","id":"a","state":"down"}\n{"t":1,"type":"node","id":"a","state":"ok"}\n{"t":100,"type":"node","id":"a","state":"fire"}');
+  const { events } = recording(
+    '{"t":0,"type":"node","id":"a","state":"ok"}\n{"t":0,"type":"node","id":"a","state":"down"}\n{"t":1,"type":"node","id":"a","state":"ok"}\n{"t":100,"type":"node","id":"a","state":"fire"}',
+  );
   let step = advanceRecording(events, 0, -1, 0, 0.1, 10);
   assert.equal(step.index, 0);
   assert.equal(step.wait, 0.8);
@@ -43,13 +50,21 @@ test("playback spaces simultaneous and nearby events without slowing large gaps"
 });
 
 test("seeking reconstructs additions, traffic changes and removals from the baseline", () => {
-  const base = normalize({ nodes: [{ id: "a", kind: "generic" }, { id: "b", kind: "generic" }], edges: [{ from: "a", to: "b", rps: 5 }] });
-  const data = recording([
-    '{"t":0,"type":"node","id":"c","kind":"generic"}',
-    '{"t":1,"type":"edge","from":"a","to":"c","rps":50}',
-    '{"t":2,"type":"remove","id":"a->b"}',
-    '{"t":3,"type":"remove","id":"c"}',
-  ].join("\n"));
+  const base = normalize({
+    nodes: [
+      { id: "a", kind: "generic" },
+      { id: "b", kind: "generic" },
+    ],
+    edges: [{ from: "a", to: "b", rps: 5 }],
+  });
+  const data = recording(
+    [
+      '{"t":0,"type":"node","id":"c","kind":"generic"}',
+      '{"t":1,"type":"edge","from":"a","to":"c","rps":50}',
+      '{"t":2,"type":"remove","id":"a->b"}',
+      '{"t":3,"type":"remove","id":"c"}',
+    ].join("\n"),
+  );
   const late = recordingState(base, data.events, 3);
   assert.equal(late.edges.length, 0);
   const early = recordingState(base, data.events, 1);
@@ -118,8 +133,8 @@ test("sample index points to existing topology and recording files", () => {
   const index = JSON.parse(readFileSync(new URL("index.json", path), "utf8")) as { id: string; file: string; events?: string; group: string }[];
   assert.equal(new Set(index.map((sample) => sample.id)).size, index.length);
   assert.equal(index.filter((sample) => sample.group === "Postmortems").length, 5);
-  for (const sample of index) for (const file of [sample.file, sample.events].filter((file): file is string => !!file))
-    assert.ok(readFileSync(new URL(file, path)).length, file);
+  for (const sample of index)
+    for (const file of [sample.file, sample.events].filter((file): file is string => !!file)) assert.ok(readFileSync(new URL(file, path)).length, file);
 });
 
 test("retail recording scales capacity and restores it on rewind", () => {

@@ -4,7 +4,8 @@ import { interpolatePlate, layout } from "../src/lib/layout.ts";
 import { normalize } from "../src/lib/model.ts";
 
 test("plates grow and shrink smoothly between topology layouts", async () => {
-  const infra = (count: number) => normalize({ groups: [{ id: "pool", label: "Pool" }], nodes: Array.from({ length: count }, (_, i) => ({ id: `n${i}`, parent: "pool" })) });
+  const infra = (count: number) =>
+    normalize({ groups: [{ id: "pool", label: "Pool" }], nodes: Array.from({ length: count }, (_, i) => ({ id: `n${i}`, parent: "pool" })) });
   const small = (await layout(infra(1))).groups.get("pool")!;
   const large = (await layout(infra(4))).groups.get("pool")!;
   assert.ok(large.w * large.d > small.w * small.d);

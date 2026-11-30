@@ -1,0 +1,5 @@
+dist
+private
+pnpm-lock.yaml
+src/lib/icons.json
+public/samples

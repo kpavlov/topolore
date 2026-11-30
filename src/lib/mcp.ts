@@ -7,7 +7,13 @@ import type { Status } from "./stream.ts";
 export interface AppApi {
   readonly: boolean;
   state(): {
-    infra: Infra; selected: Pick; highlight: string[]; view: View; simulating: boolean; status: Status; error: string;
+    infra: Infra;
+    selected: Pick;
+    highlight: string[];
+    view: View;
+    simulating: boolean;
+    status: Status;
+    error: string;
     log: { at: string; text: string }[];
   };
   apply(update: Update): void;
@@ -18,7 +24,10 @@ export interface AppApi {
   setSimulation(on: boolean): void;
 }
 
-export interface ToolResult { content: { type: "text"; text: string }[]; isError?: boolean }
+export interface ToolResult {
+  content: { type: "text"; text: string }[];
+  isError?: boolean;
+}
 
 export interface Tool {
   name: string;
@@ -82,8 +91,7 @@ export function checkUpdate(infra: Infra, update: unknown): string | null {
       return parentProblem(infra.groups, u.parent, id);
     case "remove":
       if (!isNode && !isGroup && !infra.edges.some((e) => e.id === id)) return `There is nothing with id "${id}" to remove.`;
-      if (isGroup && [...infra.nodes, ...infra.groups].some((x) => x.parent === id))
-        return `Group "${id}" is not empty. Remove or move what is in it first.`;
+      if (isGroup && [...infra.nodes, ...infra.groups].some((x) => x.parent === id)) return `Group "${id}" is not empty. Remove or move what is in it first.`;
       return null;
     case "snapshot":
       try {
@@ -179,10 +187,13 @@ export function defineTools(app: AppApi): Tool[] {
         const { infra } = app.state();
         let pick: Pick = null;
         if (select !== undefined && select !== null) {
-          const type =
-            infra.nodes.some((n) => n.id === select) ? "node" :
-            infra.edges.some((e) => e.id === select) ? "edge" :
-            infra.groups.some((g) => g.id === select) ? "group" : undefined;
+          const type = infra.nodes.some((n) => n.id === select)
+            ? "node"
+            : infra.edges.some((e) => e.id === select)
+              ? "edge"
+              : infra.groups.some((g) => g.id === select)
+                ? "group"
+                : undefined;
           if (!type) return fail(`There is no node, link or group "${select}".`);
           pick = { type, id: select as string };
         }

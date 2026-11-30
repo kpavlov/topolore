@@ -10,7 +10,10 @@ export function route(url: URL) {
 function without(url: URL, keys: string[]): URL {
   const next = new URL(url);
   const hash = new URLSearchParams(next.hash.slice(1));
-  for (const key of keys) { next.searchParams.delete(key); hash.delete(key); }
+  for (const key of keys) {
+    next.searchParams.delete(key);
+    hash.delete(key);
+  }
   next.hash = hash.toString();
   return next;
 }

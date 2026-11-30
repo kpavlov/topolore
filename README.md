@@ -1,120 +1,50 @@
 # Topolore
 
-A 3D viewer for infrastructure. Give it a topology file and, if you like, a stream of updates. It draws:
+A 3D viewer for infrastructure: **https://kpavlov.github.io/topolore/**. Give it a topology and, if you like, a stream
+of updates. Groups (cloud, region, VPC, cluster, namespace) become stacked plates, services shaped blocks with
+platform icons, connections arcs with traffic flowing along them. States show as they change: a service on fire, down
+or degraded; a link slow or broken.
 
-- groups (cloud, region, VPC, cluster, namespace) as stacked plates;
-- services as shaped blocks with AWS, GCP, Azure, Kubernetes or vendor icons;
-- connections as arcs with flow particles that move in the direction of traffic.
+## Use
 
-States show as they change: a service on fire, down or degraded; a link slow or broken.
+- **Camera:** drag to rotate, right-drag to pan, scroll to zoom; **Iso**, **3D**, **Top**, **Fit**. **Rotate** cycles
+  counterclockwise, stopped, clockwise, stopped. Zoom is remembered locally.
+- **Inspect:** hover for a title, click a node, link or group for details; Esc clears. **Search** or Cmd/Ctrl+K.
+- **Explore:** legend entries filter by category or state (Shift/Ctrl/Cmd-click combines). **Blast radius** (B) shows a
+  node's callers and dependencies. **Highlight** dims everything but the matches.
+- **Compare and export:** **Diff / Compare** two versions; **Export** PNG, SVG or Mermaid; **Share URL**.
+- **Load:** **Open** (files, folders, `.zip`, URL, samples), drag and drop, or **Source** to edit or paste. ◐ toggles
+  light and dark.
+- **Simulation** replays a sample's recorded events, or makes up traffic and incidents for any other file.
 
-Controls:
-- **Camera:** drag to rotate, right-drag to pan, scroll to zoom, or use **Iso**, **3D** and **Top**. Large topologies initially open zoomed in so labels are readable; your zoom is then remembered locally. **Fit** brings everything into view. **Rotate** cycles counterclockwise, stopped, clockwise, stopped; `?rotate` starts counterclockwise.
-- **Inspect:** hover for a title; click a node, link or group to see its details and connections; Esc clears the selection. Search nodes with **Search** or Cmd+K / Ctrl+K.
-- **Explore:** click legend filters to isolate categories or states; Shift-, Ctrl-, or Cmd-click combines them. Select a node and press **Blast radius** or B to see its callers and dependencies.
-- **Compare and export:** use **Diff / Compare** for before and after files, and **Export** for PNG, SVG or Mermaid.
+**Inputs:** Topolore JSON and HCL, Terraform/OpenTofu (`.tf`, `.tofu`, `.tf.json`, `show -json`, `graph`),
+CloudFormation and CDK templates, `aws resourcegroupstaggingapi get-resources` (resources by region, no links), Docker
+Compose, Kubernetes YAML and `.topolore.json` snapshots. `.tf` references link across the files of one directory; for
+links across modules, load `show -json`.
 
-```sh
-make dev        # installs if needed, starts Vite and opens the browser (reuses the tab where it can)
-make build      # tests, then builds dist/
-```
+## Links
 
-Or with pnpm directly:
+| Parameter                       | Does                                                                                                                                              |
+| ------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `#infra=<value>`, `?infra=`     | The file itself: its text, deflated (raw), base64url. Plain base64url works too. The hash never reaches a server.                                 |
+| `?src=<url>`                    | Fetches the file; the host must allow cross-origin reads.                                                                                         |
+| `?sample=<id>`                  | A bundled sample (the default with no source; it plays its events).                                                                               |
+| `?stream=<url>`, `?events=`     | `ws(s)://` WebSocket, `http(s)://` Server-Sent Events, or a `.jsonl` recording.                                                                   |
+| `?highlight=k8s,aws.rds,issues` | Brings matches forward: id, label, kind or kind prefix, or a containing group. `issues`: every node not ok and both ends of slow or broken links. |
+| `?readonly`                     | Watching only: no Open, drag and drop, stream box or Simulation. A given `stream` still connects.                                                 |
+| `?rotate`                       | Starts the camera turning.                                                                                                                        |
 
-```sh
-pnpm install
-pnpm dev        # http://localhost:5173
-pnpm test
-pnpm typecheck
-pnpm build      # dist/
-pnpm artifact   # dist/artifact.html, one self-contained page
-pnpm icons      # regenerate src/lib/icons.json from @iconify-json/logos
-```
-
-Load files or folders with **Open**, drag and drop, or `?src=<url>`. **Open → URL** loads a topology URL, and **Source** shows the loaded text to edit or paste over.
-Supported inputs include Terraform `.tf`, `.tf.json` and OpenTofu `.tofu` files, `terraform show -json` and
-`terraform graph` output (or `tofu`), CloudFormation and CDK synthesized templates (`cdk.out`),
-`aws resourcegroupstaggingapi get-resources` output (resources by region, without links), Docker Compose,
-Kubernetes YAML, Topolore JSON and `.topolore.json` snapshots. A `.zip` of a project opens like a folder.
-References in `.tf` files link across the files of one directory; to link across modules, load `show -json` output.
-Connect a stream with
-the URL box or `?stream=<url>` (`?events=<url>` is the same). **Simulation** plays the sample's recorded events, or makes
-up traffic and incidents for any other file. ◐ switches between light and dark and remembers the choice.
-
-Without `?src` or `#infra`, the page opens the default sample from `samples/` next to it and plays its events. A
-source of your own plays nothing unless you pass `?stream`/`?events`.
-
-**Open → Samples** groups examples and postmortem recordings. Samples live in `public/samples/`, with their labels,
-groups and file names listed in `public/samples/index.json`. Files in `private/` (gitignored) appear under Local only
-under `pnpm dev`, never in a build; a `name.jsonl` beside `name.hcl` becomes its events.
-
-Choosing a sample or URL and connecting a stream updates the address (`?sample=`, `?src=` and `?stream=`), so reload,
-Back and Forward reopen the same source and recording. Remote sources must allow access from the site. URLs can contain
-credentials: review them before sharing. Local files are available only on the device where they were opened.
-
-## Links that carry the file
-
-Like PlantUML links, a URL can hold the whole file: `#infra=<value>`, or `?infra=<value>`.
-- The value is the file's text, deflated (raw, no zlib header), then base64url-encoded. Plain base64url is accepted too.
-- **Share URL** scans the source for potential secrets and offers redaction, a compact link and a downloadable snapshot.
-  Detection is best effort: check sensitive content before sharing. Long URLs may be truncated; snapshots can be dropped back into Topolore.
-- Prefer `#infra=`: the hash never reaches a server, so neither the file nor its length limits do.
-
-From a shell:
+Choosing a source or stream updates the address, so reload, Back and Forward reopen it. Several files travel as one
+bundle, encoded like a single file: `{"version":1,"rawSources":[{"path":"main.tf","text":"…"},…]}`; the paths pick the
+readers. **Share URL** scans for secrets (best effort) and offers redaction, a compact link and a snapshot file. URLs
+can carry credentials: review them before sharing.
 
 ```sh
 python3 -c "import sys,zlib,base64;print(base64.urlsafe_b64encode(zlib.compress(sys.stdin.buffer.read(),9)[2:-4]).decode().rstrip('='))" < infra.hcl
-# open https://kpavlov.github.io/topolore/#infra=<output>
+# https://kpavlov.github.io/topolore/#infra=<output>
 ```
 
-## Highlight and view-only links
-
-- `?highlight=k8s,aws.rds,issues` brings the matching nodes forward and dims the rest. A term matches a node's id, label,
-  kind (or kind prefix, so `aws` matches every AWS node) or any group it sits in, ignoring case. `issues` matches every
-  node that is not ok and both ends of slow or broken links.
-- **Highlight** opens a panel for the same terms, with quick picks for `issues`, providers and groups; it keeps the
-  `highlight` parameter in the address bar, so the link shares what you see.
-- `?readonly` leaves only watching: no Open menu, drag and drop, stream box or Simulation. A `stream`
-  given in the link still connects.
-
-Colours follow the category of each node: compute blue, data purple, network teal, messaging pink, security indigo,
-SaaS lime. Pipes run cyan to indigo as traffic grows; amber is slow, red is broken.
-
-## Agents (WebMCP)
-
-The page offers its tools to agents through [WebMCP](https://webmachinelearning.github.io/webmcp/)
-(`document.modelContext`):
-
-| Tool | Does |
-|---|---|
-| `get_topology` | Reads the infrastructure, states, selection, view, simulation, last error and recent events |
-| `apply_updates` | Sends events in the [update stream](#update-stream) format and reports each rejected one |
-| `load_infra` | Loads JSON, HCL or Terraform text |
-| `set_view` | Sets highlight, selection and camera |
-| `set_simulation` | Starts or stops the simulation; it starts by itself with a sample, so turn it off before testing |
-
-With `?readonly`, only `get_topology` and `set_view` are offered. The public site and builds work with a browser's
-built-in WebMCP only.
-
-For local agents such as Claude Code, `pnpm dev` also loads a WebMCP runtime and
-[relay](https://www.npmjs.com/package/@mcp-b/webmcp-local-relay) script from jsDelivr. The relay runs on your machine:
-
-1. Start `make dev` and open exactly `http://localhost:5173`; `127.0.0.1` or another port is refused.
-2. Start the relay: restart Claude Code in this repository and approve the `topolore` server from `.mcp.json`. To look
-   around by hand, run `make inspector` instead, press **Connect**, then **List Tools**.
-3. No page tools, only `webmcp_*`? Reload the tab. A page that found no relay checks again only now and then.
-
-While `pnpm dev` runs, those third-party scripts share the page with anything loaded from `private/`, and a connected
-agent can read it.
-
-## GitHub Pages
-
-`.github/workflows/pages.yml` tests, builds and deploys `dist/` on every push to `main`, or when run by hand. Turn it on
-once in the repository's **Settings → Pages → Source: GitHub Actions**.
-
 ## Files
-
-**JSON** (`public/samples/multicloud.json`):
 
 ```json
 {
@@ -122,16 +52,12 @@ once in the repository's **Settings → Pages → Source: GitHub Actions**.
   "links": [{ "label": "Postmortem", "url": "https://example.com/postmortem" }],
   "groups": [{ "id": "gcp", "label": "GCP", "kind": "gcp" }],
   "nodes": [
-    { "id": "api", "label": "api", "kind": "gcp.run", "parent": "gcp" },
+    { "id": "api", "kind": "gcp.run", "parent": "gcp" },
     { "id": "db", "kind": "gcp.sql", "parent": "gcp", "state": "degraded", "message": "Replica lag" }
   ],
   "edges": [{ "from": "api", "to": "db", "protocol": "postgres", "rps": 300 }]
 }
 ```
-
-Optional `links` appear beside the topology title; use absolute HTTP or HTTPS URLs for postmortems or other references.
-
-**HCL** (`public/samples/platform.hcl`). Blocks nest the way groups do:
 
 ```hcl
 title = "Shop"
@@ -142,89 +68,111 @@ group "gcp" { kind = "gcp"
 edge "api" "db" { protocol = "postgres"  rps = 300 }
 ```
 
-**Terraform** (`public/samples/serverless.tf`):
-- Each `resource` becomes a node, and a reference from one resource to another becomes an edge.
-- References are found in attributes, nested blocks and `${...}` interpolations.
-- `group = "..."` places a resource on a plate.
-- `module`, `provider` and `locals` wrappers are looked through.
+- **Kinds** are `provider.service` (`aws.rds`, `gcp.pubsub`, `azure.cosmos`, `k8s.deployment`, `helm.release`,
+  `db.postgresql`, `saas.stripe`; outside actors `internet`, `user`, `customers`, `client.mobile`, `browser`,
+  `partner`). The kind picks icon, shape and colour; an unknown service gets its provider's logo and a badge.
+  `?sample=icons` shows every icon with a kind that uses it.
+- **States:** nodes `ok`, `degraded`, `down`, `fire`, `unknown`; edges `ok`, `slow`, `broken`, `idle`.
+- **Flow speed:** `speed` (`slow`/`medium`/`fast`) or `latencyMs` (under 50 ms fast, under 250 ms medium). Otherwise
+  the same network is fast, the same cloud or region medium, across clouds or outside every group slow. `rps` colours
+  the pipe from teal to cobalt.
+- **Terraform:** each `resource` is a node, each reference (attributes, nested blocks, `${…}`) an edge; `group = "…"`
+  places it on a plate; `module`, `provider` and `locals` are looked through.
+- Title `links` must be absolute http(s) URLs.
 
-**Kinds** are `provider.service`:
-- **Providers:** `aws.rds`, `aws.lambda`, `gcp.pubsub`, `azure.cosmos`, `cloudflare.cdn`.
-- **Kubernetes:** `k8s.deployment`, `k8s.statefulset`, `helm.release`.
-- **Generic and SaaS:** `db.postgresql`, `db.redis`, `saas.stripe`, `internet`, `user`, `customers`, `client.mobile`, `browser`, `partner`.
+## Updates and recordings
 
-**Open → Samples → All provider icons** (`?sample=icons`) shows every bundled icon, with a kind that uses it.
-
-The kind picks the icon, the shape (database, bucket, queue, gateway, …) and the tint. An unknown service falls back to
-its provider's logo with a short badge.
-
-**Flow speed:** each pipe's colour wave moves `slow`, `medium` or `fast`. Set `speed` on an edge (HCL: `speed = "fast"`),
-or let `latencyMs` decide (HCL: `latency_ms`): under 50 ms fast, under 250 ms medium, otherwise slow. With neither, the
-infrastructure decides: both ends in the same network (a shared group below the top level, such as a VPC or cluster)
-is fast, the same cloud or region medium, and across clouds or to anything outside every group (internet, SaaS) slow. Pipe colour shows
-traffic (`rps`), from teal when light to cobalt when heavy.
-
-**States:**
-- Nodes: `ok`, `degraded`, `down`, `fire`, `unknown`.
-- Edges: `ok`, `slow`, `broken`, `idle`.
-
-## Update stream
-
-See the [event log format guide](public/docs/event-log.md) for timestamps, update commands, capacity and scaling examples.
-
-A `ws://`/`wss://` URL opens a WebSocket; an `http(s)://` URL opens Server-Sent Events. Each message is one update, a
-JSON array of them, or newline-separated JSON:
+Each stream message is one update, a JSON array of them, or newline-separated JSON. See the
+[event log guide](public/docs/event-log.md).
 
 ```jsonc
 { "type": "node", "id": "db", "state": "fire", "message": "CPU 99%", "metrics": { "cpu": 0.99 } }
 { "type": "edge", "from": "api", "to": "db", "state": "slow", "latencyMs": 1400, "rps": 40 }
-{ "type": "edge", "id": "api->db", "speed": "fast" }                           // flow speed, else from latencyMs
-{ "type": "node", "id": "cache", "kind": "gcp.memorystore", "parent": "gcp" }   // unknown id + kind: adds a node
-{ "type": "edge", "from": "api", "to": "cache" }                                // unknown pair: adds an edge
+{ "type": "node", "id": "cache", "kind": "gcp.memorystore", "parent": "gcp" }   // new id + kind: adds a node
+{ "type": "edge", "from": "api", "to": "cache" }                                // new pair: adds an edge
 { "type": "group", "id": "eu", "label": "Europe" }
 { "type": "remove", "id": "cache" }                                             // node, group or edge, and its edges
-{ "type": "snapshot", "nodes": [...], "edges": [...], "groups": [...] }          // replace the whole topology
+{ "type": "snapshot", "nodes": [...], "edges": [...], "groups": [...] }          // replaces the topology
 ```
 
-State changes repaint in place; anything that changes the topology runs the layout again.
+A `.jsonl` recording is one update per line with `t` (seconds) or an ISO `at` (UTC without an offset), in order; a line
+without either follows the previous one; `//` starts a comment. Open it with `?stream=`, or open or drop it with or
+after its topology. The timeline plays, pauses, rewinds, seeks and sets the speed; **Dynamic** (on by default) spreads
+out nearby events up to the chosen speed. To switch a path, remove the old edge and add the new one.
 
-A URL ending in `.jsonl` is a recording. You can also open or drop a `.jsonl` file against the current topology, or
-select it together with its topology file. Timed recordings show a bottom timeline with play, pause, rewind, seeking
-and playback speed; **Dynamic** spaces nearby events to make them visible and is enabled by default. Choose a fixed speed, then Dynamic, to set its maximum. Playback stops at the end.
-Rewinding reconstructs the topology from its state when replay began.
-Each line is an update plus `t` seconds from the start, or an ISO `at` timestamp. Timestamps may include `Z` or an
-offset such as `+02:00`; timestamps without an offset use UTC. The timeline displays UTC. Lines must be in chronological
-order; a line with neither time follows the previous line. Lines starting with `//` are comments.
+## Colours
 
-```jsonc
-{ "t": 0, "type": "edge", "id": "checkout->payments", "rps": 900 }
-{ "t": 12.5, "type": "node", "id": "orders", "state": "fire", "message": "CPU 99%" }
-{ "at": "2024-07-30T12:55:00+00:00", "type": "edge", "from": "api", "to": "backup", "rps": 100 }
+Nodes take their platform's colour for their category, from `src/lib/platforms/*.json`; anything else its category's
+colour (compute blue, data purple, storage green, network teal, messaging pink, security indigo, SaaS lime).
+
+| Platform   | Colours                                                                                                                      |
+| ---------- | ---------------------------------------------------------------------------------------------------------------------------- |
+| AWS        | Architecture icon colours: compute orange, databases magenta, storage green, networking purple, messaging pink, security red |
+| Azure      | Sampled from its icons: compute blue, databases dark blue, storage teal, Key Vault orange                                    |
+| GCP        | Compute Google blue; its icons give other categories no colour                                                               |
+| Kubernetes | Workloads Kubernetes blue (official); services teal, volumes and config maps green, secrets and RBAC red (ours)              |
+| Cloudflare | The logo's orange                                                                                                            |
+
+Plates are tinted and outlined in their platform's colour; AWS regions, VPCs and subnets use AWS's group colours.
+Pipes run cyan to indigo with traffic; amber is slow, red broken.
+
+## Agents
+
+The page offers [WebMCP](https://webmachinelearning.github.io/webmcp/) tools (`document.modelContext`); the public site
+needs a browser with built-in WebMCP. With `?readonly` only `get_topology` and `set_view` are offered.
+
+| Tool             | Does                                                                                         |
+| ---------------- | -------------------------------------------------------------------------------------------- |
+| `get_topology`   | Infrastructure, states, selection, view, simulation, last error, recent events               |
+| `apply_updates`  | Applies [updates](#updates-and-recordings), reporting each rejected one                      |
+| `load_infra`     | Loads file text: `json` for any JSON input or bundle, `hcl` for HCL and Terraform            |
+| `set_view`       | Highlight, selection, camera                                                                 |
+| `set_simulation` | Starts or stops the simulation; it starts by itself with a sample, so stop it before testing |
+
+The [`topolore` skill](.claude/skills/topolore/SKILL.md) teaches a coding agent to use the public site, with a
+reference per input format. Claude Code loads it here; copy the folder to use it elsewhere.
+
+Local agents: `pnpm dev` also loads a WebMCP runtime and a [relay](https://www.npmjs.com/package/@mcp-b/webmcp-local-relay)
+script from jsDelivr. Open exactly `http://localhost:5173`, restart Claude Code here and approve `topolore` from
+`.mcp.json` (or `make inspector`, **Connect**, **List Tools**). Only `webmcp_*` tools? Reload the tab. Those scripts
+share the page with anything loaded from `private/`, and a connected agent can read it.
+
+## Develop
+
+```sh
+make dev       # installs if needed, starts Vite and opens the browser
+make build     # tests, then builds dist/
+make format    # Prettier; `pnpm dev` also formats files under src/ and test/ on save
+make update    # every dependency to its latest version, majors included; then make build
 ```
 
-Use node updates with a new `id` and `kind` to add instances, edge updates to add paths or change traffic, and `remove`
-to remove a node or edge. Remove an old edge and add a new one to switch a path. A node removal also removes its edges.
-See `public/samples/platform.jsonl` and the illustrative Azure Front Door incident sample, based on Microsoft's
-[post-incident review](https://azure.status.microsoft/status/history/?trackingId=KTY1-HW8). The Azure sample's topology
-is simplified; the documented event times describe the real incident. The GitHub Actions runner sample follows the
-[May 2026 availability report](https://github.blog/news-insights/company-news/github-availability-report-may-2026/);
-its topology and recovery node are schematic, and do not represent individual machines or reported capacity counts.
-The Cloudflare PDX sample follows the [November 2023 postmortem](https://blog.cloudflare.com/post-mortem-on-cloudflare-control-plane-and-analytics-outage/).
-Its topology and per-product states are schematic; November 3 bootstrap markers use illustrative times because the
-postmortem does not give exact start times.
-The [AWS US-EAST-1 sample](https://aws.amazon.com/message/12721/) follows the December 2021 internal-network event,
-including its staggered service recovery. Its topology is schematic; individual onset or recovery times are not implied
-when AWS did not report them.
-The [Twilio billing sample](https://www.twilio.com/en-us/blog/company/communications/billing-incident-post-mortem-breakdown-analysis-and-root-cause-html)
-replays the July 2013 billing incident. Its replica count and topology are schematic; SMS and voice delivery remained
-operational during the incident.
+Also `pnpm test`, `typecheck`, `artifact` (one self-contained page) and `icons` (regenerates
+`src/lib/icons.json`).
+
+- `src/lib/parsers/`: a reader per input format (`aws/`, `terraform/`, `kubernetes.ts`, `compose.ts`, `hcl.ts`, …);
+  `detect.ts` tells them apart, `index.ts` merges what they read.
+- `src/lib/catalog.ts`: what a kind looks like. `src/lib/platforms/*.json`: each platform's colours,
+  and its own class for a service where its conventions differ from the generic rules.
+- Samples: `public/samples/`, listed in `index.json`. Files in `private/` (gitignored) appear under **Local** in
+  `pnpm dev` only; a `name.jsonl` beside `name.hcl` becomes its events.
+- `.github/workflows/pages.yml` tests, builds and deploys to GitHub Pages on every push to `main` (enable once:
+  **Settings → Pages → Source: GitHub Actions**).
+
+## Postmortem samples
+
+Topologies are schematic; event times follow the published reports.
+
+| Sample                     | Source and caveats                                                                                                                                                                            |
+| -------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Azure Front Door, Jul 2024 | [Post-incident review](https://azure.status.microsoft/status/history/?trackingId=KTY1-HW8); simplified topology                                                                               |
+| GitHub Actions, May 2026   | [Availability report](https://github.blog/news-insights/company-news/github-availability-report-may-2026/); recovery node does not represent machines or capacity counts                      |
+| Cloudflare PDX, Nov 2023   | [Postmortem](https://blog.cloudflare.com/post-mortem-on-cloudflare-control-plane-and-analytics-outage/); per-product states schematic, Nov 3 bootstrap times illustrative                     |
+| AWS US-EAST-1, Dec 2021    | [Summary](https://aws.amazon.com/message/12721/); staggered recovery, no onset or recovery times AWS did not report                                                                           |
+| Twilio billing, Jul 2013   | [Post-mortem](https://www.twilio.com/en-us/blog/company/communications/billing-incident-post-mortem-breakdown-analysis-and-root-cause-html); replica count schematic, SMS and voice stayed up |
 
 ## License
 
-GPL-3.0-or-later, see [LICENSE](LICENSE).
-- You may use, change and share Topolore, commercially too.
-- Anything you distribute that includes or is derived from it must also be released under the GPL, with its source.
-- It cannot be folded into a closed-source product.
-
-Icons come from [Iconify's `logos` set](https://github.com/gilbarbara/logos) (CC0). The cloud, Kubernetes and vendor
-marks are trademarks of their owners.
+GPL-3.0-or-later ([LICENSE](LICENSE)): use, change and share it, commercially too; anything you distribute that
+includes or derives from it must be GPL with its source, so it cannot go into a closed-source product. Icons come from
+[Iconify's `logos` set](https://github.com/gilbarbara/logos) (CC0); cloud, Kubernetes and vendor marks belong to their
+owners.

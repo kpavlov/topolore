@@ -23,10 +23,12 @@ export function connect(url: string, onUpdate: (u: Update) => void, onStatus: (s
   if (/\.jsonl(\?|#|$)/.test(url)) {
     let stop = () => {};
     let closed = false;
-    fetch(url).then((r) => (r.ok ? r.text() : Promise.reject(new Error(`${r.status} ${r.statusText}`)))).then(
-      (text) => !closed && ((stop = replay(text, onUpdate)), onStatus({ state: "live", detail: "replay" })),
-      (e) => onStatus({ state: "error", detail: `${url}: ${e.message}` }),
-    );
+    fetch(url)
+      .then((r) => (r.ok ? r.text() : Promise.reject(new Error(`${r.status} ${r.statusText}`))))
+      .then(
+        (text) => !closed && ((stop = replay(text, onUpdate)), onStatus({ state: "live", detail: "replay" })),
+        (e) => onStatus({ state: "error", detail: `${url}: ${e.message}` }),
+      );
     return () => ((closed = true), stop());
   }
   if (/^wss?:\/\//.test(url)) {
@@ -59,7 +61,8 @@ export function recording(text: string) {
       if (!update.type || !["node", "edge", "group", "remove", "snapshot"].includes(update.type)) throw new Error("unknown update type");
       if (at !== undefined && t !== undefined) throw new Error("use either at or t");
       if (at !== undefined) {
-        if (typeof at !== "string" || !/^\d{4}-\d\d-\d\dT\d\d:\d\d(?::\d\d(?:\.\d+)?)?(?:Z|[+-]\d\d:\d\d)?$/i.test(at)) throw new Error("invalid ISO timestamp");
+        if (typeof at !== "string" || !/^\d{4}-\d\d-\d\dT\d\d:\d\d(?::\d\d(?:\.\d+)?)?(?:Z|[+-]\d\d:\d\d)?$/i.test(at))
+          throw new Error("invalid ISO timestamp");
         const ms = Date.parse(/(?:Z|[+-]\d\d:\d\d)$/i.test(at) ? at : `${at}Z`);
         if (!Number.isFinite(ms)) throw new Error("invalid timestamp");
         first ??= ms - last * 1000;
@@ -117,7 +120,7 @@ export function replay(text: string, onUpdate: (u: Update) => void, pause = 4): 
   let i = 0;
   let started = performance.now();
   const step = () => {
-    if (i === events.length) (i = 0), (started += length * 1000);
+    if (i === events.length) ((i = 0), (started += length * 1000));
     const [at, update] = events[i++];
     timer = setTimeout(() => (onUpdate(update), step()), Math.max(0, started + at * 1000 - performance.now()));
   };
@@ -172,24 +175,39 @@ export function simulate(getInfra: () => Infra, onUpdate: (u: Update) => void, s
       const state: NodeState = fire ? "fire" : "down";
       open.set(n.id, tick + 6 + Math.floor(Math.random() * 8));
       onUpdate({
-        type: "node", id: n.id, state,
-        message: fire ? pick(["CPU 99% for 5 min", "OOMKilled 3× in 2 min", "Error rate 38%", "p99 latency 9.4 s"]) : pick(["0/2 pods ready", "Health check failing", "Connection refused"]),
+        type: "node",
+        id: n.id,
+        state,
+        message: fire
+          ? pick(["CPU 99% for 5 min", "OOMKilled 3× in 2 min", "Error rate 38%", "p99 latency 9.4 s"])
+          : pick(["0/2 pods ready", "Health check failing", "Connection refused"]),
         metrics: { cpu: fire ? 0.99 : 0, errors: fire ? 0.38 : 1 },
       });
       // A dead service breaks the links into it.
-      if (!fire) for (const e of infra.edges.filter((e) => e.to === n.id)) {
-        open.set(e.id, open.get(n.id)!);
-        onUpdate({ type: "edge", id: e.id, state: "broken", message: `${n.label} is down` });
-      }
+      if (!fire)
+        for (const e of infra.edges.filter((e) => e.to === n.id)) {
+          open.set(e.id, open.get(n.id)!);
+          onUpdate({ type: "edge", id: e.id, state: "broken", message: `${n.label} is down` });
+        }
     } else if (roll < 0.55 && healthyNodes.length) {
       const n = pick(healthyNodes);
       open.set(n.id, tick + 5 + Math.floor(Math.random() * 6));
-      onUpdate({ type: "node", id: n.id, state: "degraded", message: pick(["1/3 pods restarting", "Queue depth rising", "Replica lag 40 s", "Disk 91% full"]) });
+      onUpdate({
+        type: "node",
+        id: n.id,
+        state: "degraded",
+        message: pick(["1/3 pods restarting", "Queue depth rising", "Replica lag 40 s", "Disk 91% full"]),
+      });
     } else if (healthyEdges.length) {
       const e = pick(healthyEdges);
       const state: EdgeState = Math.random() < 0.65 ? "slow" : "broken";
       open.set(e.id, tick + 5 + Math.floor(Math.random() * 7));
-      onUpdate({ type: "edge", id: e.id, state, message: state === "slow" ? "p99 above 800 ms" : pick(["Connection reset", "TLS handshake failed", "503 from upstream"]) });
+      onUpdate({
+        type: "edge",
+        id: e.id,
+        state,
+        message: state === "slow" ? "p99 above 800 ms" : pick(["Connection reset", "TLS handshake failed", "503 from upstream"]),
+      });
     }
   }, 1000 / speed);
   return () => clearInterval(timer);

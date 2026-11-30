@@ -15,8 +15,17 @@ const entries = (m: Map<string, unknown>) => Object.fromEntries([...m].sort(([a]
 
 test("blast radius counts the shortest hops each way", () => {
   // web → api → store ← worker ← cron, plus a shortcut web → store, a cycle, and an unrelated node
-  const infra = graph(["web", "api", "store", "worker", "cron", "disk", "alone"],
-    [["web", "api"], ["api", "store"], ["web", "store"], ["worker", "store"], ["cron", "worker"], ["store", "disk"]]);
+  const infra = graph(
+    ["web", "api", "store", "worker", "cron", "disk", "alone"],
+    [
+      ["web", "api"],
+      ["api", "store"],
+      ["web", "store"],
+      ["worker", "store"],
+      ["cron", "worker"],
+      ["store", "disk"],
+    ],
+  );
   const blast = blastRadius(infra, "store");
   assert.deepEqual(entries(blast.upstream), { api: 1, cron: 2, web: 1, worker: 1 });
   assert.deepEqual(entries(blast.downstream), { disk: 1 });
@@ -32,7 +41,14 @@ test("blast radius counts the shortest hops each way", () => {
 });
 
 test("blast radius ends in a cycle and ignores links without direction", () => {
-  const infra = graph(["a", "b", "c"], [["a", "b"], ["b", "a"], ["a", "c"]]);
+  const infra = graph(
+    ["a", "b", "c"],
+    [
+      ["a", "b"],
+      ["b", "a"],
+      ["a", "c"],
+    ],
+  );
   infra.edges[2].undirected = true;
   const blast = blastRadius(infra, "a");
   assert.deepEqual(entries(blast.upstream), { b: 1 });
@@ -40,12 +56,20 @@ test("blast radius ends in a cycle and ignores links without direction", () => {
 });
 
 test("diff classifies added, removed, modified and unchanged", () => {
-  const base = normalize({ groups: [{ id: "g" }], nodes: [
-    { id: "same", props: { a: 1, b: { c: 2 } } }, { id: "changed", props: { size: 1 } }, { id: "relinked" }, { id: "gone", parent: "g" },
-  ], edges: [{ from: "relinked", to: "gone" }] });
-  const target = normalize({ nodes: [
-    { id: "same", props: { b: { c: 2 }, a: 1 }, lineStart: 9, metrics: { cpu: 1 } }, { id: "changed", props: { size: 2 } }, { id: "relinked" }, { id: "new" },
-  ], edges: [{ from: "new", to: "same" }] });
+  const base = normalize({
+    groups: [{ id: "g" }],
+    nodes: [{ id: "same", props: { a: 1, b: { c: 2 } } }, { id: "changed", props: { size: 1 } }, { id: "relinked" }, { id: "gone", parent: "g" }],
+    edges: [{ from: "relinked", to: "gone" }],
+  });
+  const target = normalize({
+    nodes: [
+      { id: "same", props: { b: { c: 2 }, a: 1 }, lineStart: 9, metrics: { cpu: 1 } },
+      { id: "changed", props: { size: 2 } },
+      { id: "relinked" },
+      { id: "new" },
+    ],
+    edges: [{ from: "new", to: "same" }],
+  });
   const diff = diffTopology(base, target);
   assert.deepEqual(entries(diff.nodes), { changed: "modified", gone: "removed", new: "added", relinked: "modified", same: "modified" });
   assert.deepEqual(diff.counts, { added: 1, removed: 1, modified: 3 });
@@ -65,14 +89,23 @@ test("diff detects null, empty collections and changes of value type", () => {
   const target = normalize({ nodes: [{ id: "a", props: { list: {}, object: [], count: "1" } }] });
   const diff = diffTopology(base, target);
   assert.equal(diff.nodes.get("a"), "modified");
-  assert.deepEqual(diff.changes.get("a")?.map((change) => change.key).sort(), ["count", "list", "nullValue", "object"]);
+  assert.deepEqual(
+    diff.changes
+      .get("a")
+      ?.map((change) => change.key)
+      .sort(),
+    ["count", "list", "nullValue", "object"],
+  );
 });
 
-const SHOP = normalize({ nodes: [
-  { id: "payments-store", kind: "aws.rds", state: "fire", sourceFile: "vpc.tf" },
-  { id: "api", label: "Public API", kind: "aws.lambda", props: { terraform: "aws_lambda_function" } },
-  { id: "web", kind: "k8s.deployment" },
-], edges: [{ from: "api", to: "payments-store", protocol: 'post"gres' }] });
+const SHOP = normalize({
+  nodes: [
+    { id: "payments-store", kind: "aws.rds", state: "fire", sourceFile: "vpc.tf" },
+    { id: "api", label: "Public API", kind: "aws.lambda", props: { terraform: "aws_lambda_function" } },
+    { id: "web", kind: "k8s.deployment" },
+  ],
+  edges: [{ from: "api", to: "payments-store", protocol: 'post"gres' }],
+});
 
 test("search matches name, type, category, status and file, fuzzily", () => {
   const found = (q: string) => searchNodes(SHOP, q).map((n) => n.id);
@@ -107,8 +140,30 @@ test("Mermaid output groups by category and escapes labels", () => {
 
 test("SVG is self-contained and escapes labels", () => {
   const drawing: Drawing = {
-    width: 100, height: 100, theme: { bg: "#000", ink: "#fff", muted: "#999", line: "#333" }, groups: [], edges: [],
-    nodes: [{ side: [[0, 0], [10, 0], [10, 10]], top: [[0, 0], [10, 0], [10, 5]], color: "#f00", opacity: 1, dashed: false, label: '<script>"&\u0001', at: [5, 10] }],
+    width: 100,
+    height: 100,
+    theme: { bg: "#000", ink: "#fff", muted: "#999", line: "#333" },
+    groups: [],
+    edges: [],
+    nodes: [
+      {
+        side: [
+          [0, 0],
+          [10, 0],
+          [10, 10],
+        ],
+        top: [
+          [0, 0],
+          [10, 0],
+          [10, 5],
+        ],
+        color: "#f00",
+        opacity: 1,
+        dashed: false,
+        label: '<script>"&\u0001',
+        at: [5, 10],
+      },
+    ],
   };
   const svg = toSvg(drawing);
   assert.match(svg, /^<svg xmlns="http:\/\/www\.w3\.org\/2000\/svg"/);

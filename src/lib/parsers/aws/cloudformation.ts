@@ -1,11 +1,32 @@
 /** CloudFormation templates, hand-written or synthesized by CDK: `Ref`, `GetAtt`, `Sub` and `DependsOn` become links. */
 import { Pair, YAMLMap, type Tags } from "yaml";
-import { awsKind } from "../lib/catalog.ts";
-import { edgeId, normalize, type Edge, type Infra, type InfraNode } from "../lib/model.ts";
-import { readYaml, type Obj } from "./yaml.ts";
-import type { SourceFile } from "./index.ts";
+import { awsKind } from "./kinds.ts";
+import { edgeId, normalize, type Edge, type Infra, type InfraNode } from "../../model.ts";
+import { readYaml, type Obj } from "../yaml.ts";
+import type { SourceFile } from "../index.ts";
 
-const INTRINSICS = ["Ref", "Condition", "And", "Base64", "Cidr", "Equals", "FindInMap", "GetAtt", "GetAZs", "If", "ImportValue", "Join", "Length", "Not", "Or", "Select", "Split", "Sub", "ToJsonString", "Transform"];
+const INTRINSICS = [
+  "Ref",
+  "Condition",
+  "And",
+  "Base64",
+  "Cidr",
+  "Equals",
+  "FindInMap",
+  "GetAtt",
+  "GetAZs",
+  "If",
+  "ImportValue",
+  "Join",
+  "Length",
+  "Not",
+  "Or",
+  "Select",
+  "Split",
+  "Sub",
+  "ToJsonString",
+  "Transform",
+];
 
 /** YAML's `!Ref x` is JSON's `{"Ref": "x"}`; without these tags it would be read as the plain text `x`. */
 const TAGS = INTRINSICS.flatMap((name) => {
@@ -64,7 +85,10 @@ export function parseCloudFormation(file: SourceFile): Infra {
         .map((k) => properties[k])
         .find((v) => typeof v === "string" && v);
       // CDK names nothing and hashes its ids; the construct path holds the name that was written.
-      const construct = String(resource.Metadata?.["aws:cdk:path"] ?? "").replace(/\/(Resource|Default)$/, "").split("/").at(-1);
+      const construct = String(resource.Metadata?.["aws:cdk:path"] ?? "")
+        .replace(/\/(Resource|Default)$/, "")
+        .split("/")
+        .at(-1);
       nodes.push({
         id,
         label: label ?? (construct || id),

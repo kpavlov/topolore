@@ -1,0 +1,16 @@
+{
+  "source": "kubernetes/community icons are all #326CE5 (workloads keep it); the other classes are our own picks",
+  "colors": { "compute": "#326CE5", "network": "#0F9D9A", "storage": "#43A047", "security": "#E53935", "data": "#8E24AA", "messaging": "#FB8C00" },
+  "group": "#326CE5",
+  "classes": {
+    "service": "network",
+    "httproute": "network",
+    "configmap": "storage",
+    "networkpolicy": "security",
+    "serviceaccount": "security",
+    "role": "security",
+    "rolebinding": "security",
+    "clusterrole": "security",
+    "clusterrolebinding": "security"
+  }
+}

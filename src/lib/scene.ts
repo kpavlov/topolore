@@ -4,7 +4,8 @@ import { CSS2DObject, CSS2DRenderer } from "three/addons/renderers/CSS2DRenderer
 import type { Mark, Overlay } from "../graph/overlay.ts";
 import type { Drawing, Point } from "../export/svg.ts";
 import { iconDataUrl, lookOf, type Look, type Shape } from "./catalog.ts";
-import type { Camera } from "./snapshot.ts";
+import { groupColor } from "./platforms.ts";
+import type { Camera } from "./parsers/snapshot.ts";
 import { interpolatePlate, type Layout, type Placed } from "./layout.ts";
 import { capacityLabel, flowSpeed, type Edge, type Group, type Infra, type InfraNode } from "./model.ts";
 import { nodeEvents, type NodeEvent } from "../graph/node-events.ts";
@@ -15,12 +16,24 @@ export type Pick = { type: "node" | "edge" | "group"; id: string } | null;
 
 const LEVEL = 12; // height between stacked plates
 const PLATE = 3;
+const PLATE_OPACITY = 0.6; // plates above the ground one
 const SPEED = { slow: 14, medium: 45, fast: 120 }; // world units per second along a pipe
 
 interface Palette {
-  bg: string; ink: string; muted: string; line: string; accent: string; flow: string; flowHeavy: string;
+  bg: string;
+  ink: string;
+  muted: string;
+  line: string;
+  accent: string;
+  flow: string;
+  flowHeavy: string;
   category: Record<Look["category"], string>;
-  ok: string; warn: string; crit: string; fire: string; idle: string; plates: string[];
+  ok: string;
+  warn: string;
+  crit: string;
+  fire: string;
+  idle: string;
+  plates: string[];
 }
 
 interface NodeView {
@@ -57,13 +70,28 @@ const readPalette = (): Palette => {
   const css = getComputedStyle(document.documentElement);
   const v = (name: string) => css.getPropertyValue(name).trim() || "#888";
   return {
-    bg: v("--scene"), ink: v("--ink"), muted: v("--muted"), line: v("--line"), accent: v("--accent"), flow: v("--flow"),
+    bg: v("--scene"),
+    ink: v("--ink"),
+    muted: v("--muted"),
+    line: v("--line"),
+    accent: v("--accent"),
+    flow: v("--flow"),
     flowHeavy: v("--flow-heavy"),
     category: {
-      compute: v("--cat-compute"), data: v("--cat-data"), network: v("--cat-network"), messaging: v("--cat-messaging"),
-      security: v("--cat-security"), external: v("--cat-external"), edge: v("--cat-edge"),
+      compute: v("--cat-compute"),
+      data: v("--cat-data"),
+      storage: v("--cat-storage"),
+      network: v("--cat-network"),
+      messaging: v("--cat-messaging"),
+      security: v("--cat-security"),
+      external: v("--cat-external"),
+      edge: v("--cat-edge"),
     },
-    ok: v("--ok"), warn: v("--warn"), crit: v("--crit"), fire: v("--fire"), idle: v("--idle"),
+    ok: v("--ok"),
+    warn: v("--warn"),
+    crit: v("--crit"),
+    fire: v("--fire"),
+    idle: v("--idle"),
     plates: [v("--plate-0"), v("--plate-1"), v("--plate-2"), v("--plate-3")],
   };
 };
@@ -80,9 +108,19 @@ const SHAPES: Record<Look["shape"], () => { geometry: THREE.BufferGeometry; heig
 /** Each shape's outline on the ground, around its centre. */
 const ring = (sides: number, radius: number) =>
   Array.from({ length: sides }, (_, i): Point => [Math.sin((i / sides) * Math.PI * 2) * radius, Math.cos((i / sides) * Math.PI * 2) * radius]);
-const rectangle = (w: number, d: number): Point[] => [[-w / 2, -d / 2], [w / 2, -d / 2], [w / 2, d / 2], [-w / 2, d / 2]];
+const rectangle = (w: number, d: number): Point[] => [
+  [-w / 2, -d / 2],
+  [w / 2, -d / 2],
+  [w / 2, d / 2],
+  [-w / 2, d / 2],
+];
 const FOOTPRINTS: Record<Shape, Point[]> = {
-  box: rectangle(34, 34), cylinder: ring(24, 18), hex: ring(6, 21), sphere: ring(24, 16), slab: rectangle(38, 32), queue: rectangle(44, 24),
+  box: rectangle(34, 34),
+  cylinder: ring(24, 18),
+  hex: ring(6, 21),
+  sphere: ring(24, 16),
+  slab: rectangle(38, 32),
+  queue: rectangle(44, 24),
 };
 
 /** The outline around a set of screen points (Andrew's monotone chain). */
@@ -260,10 +298,12 @@ export class InfraScene {
     const arrivals = new Map([...this.nodes].filter(([, view]) => view.event?.kind === "added").map(([id, view]) => [id, view.event!]));
     const departures = this.removedNodes.map((view) => ({ node: view.node, layout: view.removedLayout!, event: view.event! }));
     const oldLayout = this.layout;
-    const plates = new Map([...this.groups].flatMap(([id, mesh]) => {
-      const at = oldLayout?.groups.get(id);
-      return at ? [[id, { ...at, x: mesh.position.x, z: mesh.position.z, w: at.w * mesh.scale.x, d: at.d * mesh.scale.z }] as const] : [];
-    }));
+    const plates = new Map(
+      [...this.groups].flatMap(([id, mesh]) => {
+        const at = oldLayout?.groups.get(id);
+        return at ? [[id, { ...at, x: mesh.position.x, z: mesh.position.z, w: at.w * mesh.scale.x, d: at.d * mesh.scale.z }] as const] : [];
+      }),
+    );
     const previousTransitions = this.plateTransitions;
     const events = animate && oldLayout ? nodeEvents(previous, infra.nodes) : new Map<string, NodeEvent>();
     this.infra = infra;
@@ -288,18 +328,19 @@ export class InfraScene {
     sc.updateProjectionMatrix();
 
     for (const g of infra.groups) this.addGroup(g, layout);
-    if (animate && oldLayout && !this.reducedMotion) for (const [id, to] of layout.groups) {
-      const mesh = this.groups.get(id);
-      if (!mesh) continue;
-      const from = plates.get(id) ?? { ...to, w: to.w * 0.15, d: to.d * 0.15 };
-      if (from.x === to.x && from.z === to.z && from.w === to.w && from.d === to.d) continue;
-      const previous = previousTransitions.get(id);
-      const sameTarget = previous && previous.to.x === to.x && previous.to.z === to.z && previous.to.w === to.w && previous.to.d === to.d;
-      this.plateTransitions.set(id, { from, to, elapsed: 0, duration: sameTarget ? Math.max(0.05, previous.duration - previous.elapsed) : 2.4 });
-      mesh.position.x = from.x;
-      mesh.position.z = from.z;
-      mesh.scale.set(from.w / to.w, 1, from.d / to.d);
-    }
+    if (animate && oldLayout && !this.reducedMotion)
+      for (const [id, to] of layout.groups) {
+        const mesh = this.groups.get(id);
+        if (!mesh) continue;
+        const from = plates.get(id) ?? { ...to, w: to.w * 0.15, d: to.d * 0.15 };
+        if (from.x === to.x && from.z === to.z && from.w === to.w && from.d === to.d) continue;
+        const previous = previousTransitions.get(id);
+        const sameTarget = previous && previous.to.x === to.x && previous.to.z === to.z && previous.to.w === to.w && previous.to.d === to.d;
+        this.plateTransitions.set(id, { from, to, elapsed: 0, duration: sameTarget ? Math.max(0.05, previous.duration - previous.elapsed) : 2.4 });
+        mesh.position.x = from.x;
+        mesh.position.z = from.z;
+        mesh.scale.set(from.w / to.w, 1, from.d / to.d);
+      }
     for (const n of infra.nodes) this.addNode(n, layout);
     for (const e of infra.edges) this.addEdge(e);
 
@@ -310,13 +351,17 @@ export class InfraScene {
         this.addDeparture(node, oldLayout);
       }
     }
-    if (animate && !this.reducedMotion) for (const { node, layout, event } of departures)
-      if (!this.nodes.has(node.id) && !this.removedNodes.some((view) => view.node.id === node.id)) this.addDeparture(node, layout, event);
-    if (animate) for (const [id, event] of arrivals) {
-      const view = this.nodes.get(id);
-      if (view) { this.markNodeEvent(view, "added"); view.event = event; }
-    }
-
+    if (animate && !this.reducedMotion)
+      for (const { node, layout, event } of departures)
+        if (!this.nodes.has(node.id) && !this.removedNodes.some((view) => view.node.id === node.id)) this.addDeparture(node, layout, event);
+    if (animate)
+      for (const [id, event] of arrivals) {
+        const view = this.nodes.get(id);
+        if (view) {
+          this.markNodeEvent(view, "added");
+          view.event = event;
+        }
+      }
 
     if (this.selected && !this.exists(this.selected)) this.selected = null;
     this.applySelection();
@@ -441,8 +486,8 @@ export class InfraScene {
       if (!mesh || !at) return [];
       const y = mesh.position.y + PLATE / 2;
       const points = rectangle(at.w, at.d).map(([x, z]) => project(at.x + x, y, at.z + z));
-      const fill = css((mesh.material as THREE.MeshStandardMaterial).color);
-      return [{ level: at.level, points, fill, label: g.label, at: project(at.x - at.w / 2 + 10, y, at.z - at.d / 2 + 16) }];
+      const { color, opacity } = mesh.material as THREE.MeshStandardMaterial;
+      return [{ level: at.level, points, fill: css(color), opacity, label: g.label, at: project(at.x - at.w / 2 + 10, y, at.z - at.d / 2 + 16) }];
     });
 
     const nodes = [...this.nodes.values()]
@@ -511,7 +556,7 @@ export class InfraScene {
     this.ortho.updateProjectionMatrix();
     this.persp.updateProjectionMatrix();
     if (wantPersp) {
-      const distance = radius / Math.sin(THREE.MathUtils.degToRad(this.persp.fov / 2)) * 0.8;
+      const distance = (radius / Math.sin(THREE.MathUtils.degToRad(this.persp.fov / 2))) * 0.8;
       return this.moveCamera(center, dir.normalize().multiplyScalar(distance), 1, animate);
     }
     // Orthographic: look from far away, then zoom until the scene's projected bounds fill the view.
@@ -589,14 +634,20 @@ export class InfraScene {
     const at = layout.groups.get(group.id);
     if (!at) return;
     const p = this.palette;
+    const brand = groupColor(group.kind);
+    // A hint of the platform's colour over the theme's plate, so light and dark both still read.
+    const fill = new THREE.Color(p.plates[Math.min(at.level, 3)]);
+    if (brand) fill.lerp(new THREE.Color(brand), 0.12);
+    // The ground plate is solid; plates stacked on it let what is beneath show through.
+    const opacity = at.level ? PLATE_OPACITY : 1;
     const plate = new THREE.Mesh(
       new THREE.BoxGeometry(at.w, PLATE, at.d),
-      new THREE.MeshStandardMaterial({ color: p.plates[Math.min(at.level, 3)], roughness: 0.92, metalness: 0 }),
+      new THREE.MeshStandardMaterial({ color: fill, roughness: 0.92, metalness: 0, transparent: opacity < 1, opacity }),
     );
     plate.position.set(at.x, at.level * LEVEL + PLATE / 2, at.z);
     plate.receiveShadow = true;
-    plate.userData = { type: "group", id: group.id };
-    const outline = new THREE.LineSegments(new THREE.EdgesGeometry(plate.geometry), new THREE.LineBasicMaterial({ color: p.line }));
+    plate.userData = { type: "group", id: group.id, line: brand ?? p.line };
+    const outline = new THREE.LineSegments(new THREE.EdgesGeometry(plate.geometry), new THREE.LineBasicMaterial({ color: plate.userData.line }));
     plate.add(outline);
     this.content.add(plate);
     this.groups.set(group.id, plate);
@@ -619,7 +670,7 @@ export class InfraScene {
     const look = lookOf(node.kind);
     const { geometry, height } = SHAPES[look.shape]();
     const baseY = at.level ? (at.level - 1) * LEVEL + PLATE : 0;
-    const baseColor = new THREE.Color(this.palette.category[look.category]);
+    const baseColor = new THREE.Color(look.color ?? this.palette.category[look.category]);
     const body = new THREE.Mesh(geometry, new THREE.MeshStandardMaterial({ color: baseColor.clone(), roughness: 0.55, metalness: 0.05, transparent: true }));
     body.position.set(at.x, baseY + height / 2, at.z);
     body.castShadow = body.receiveShadow = true;
@@ -630,14 +681,20 @@ export class InfraScene {
     const top = new THREE.Vector3(at.x, baseY + height, at.z);
     // Flat on top for every shape: at a sphere's centre the icon would be hidden inside the ball.
     const size = look.shape === "queue" || look.shape === "sphere" ? 22 : look.shape === "slab" ? 26 : 28;
-    const decal = new THREE.Mesh(new THREE.PlaneGeometry(size, size), new THREE.MeshBasicMaterial({ map: decalTexture(look, this.palette.ink), transparent: true, depthWrite: false }));
+    const decal = new THREE.Mesh(
+      new THREE.PlaneGeometry(size, size),
+      new THREE.MeshBasicMaterial({ map: decalTexture(look, this.palette.ink), transparent: true, depthWrite: false }),
+    );
     decal.rotation.x = -Math.PI / 2;
     decal.position.copy(top).add(new THREE.Vector3(0, 0.3, 0));
     decal.userData = body.userData;
     this.content.add(decal);
     this.pickables.push(decal);
 
-    const ring = new THREE.Mesh(new THREE.RingGeometry(25, 30, 48), new THREE.MeshBasicMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide }));
+    const ring = new THREE.Mesh(
+      new THREE.RingGeometry(25, 30, 48),
+      new THREE.MeshBasicMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide }),
+    );
     ring.rotation.x = -Math.PI / 2;
     ring.position.set(at.x, baseY + 0.4, at.z);
     this.content.add(ring);
@@ -651,7 +708,19 @@ export class InfraScene {
     label.position.set(at.x, baseY, at.z + at.d / 2 + 6);
     this.content.add(label);
 
-    this.nodes.set(node.id, { node, look, body, decal, ring, label, top, base: new THREE.Vector3(at.x, baseY, at.z), baseColor, flames: [], mark: { opacity: 1 } });
+    this.nodes.set(node.id, {
+      node,
+      look,
+      body,
+      decal,
+      ring,
+      label,
+      top,
+      base: new THREE.Vector3(at.x, baseY, at.z),
+      baseColor,
+      flames: [],
+      mark: { opacity: 1 },
+    });
   }
 
   private addEdge(edge: Edge) {
@@ -739,7 +808,9 @@ export class InfraScene {
     if (state !== "fire") this.throb(v, 1);
     if (state === "fire" && v.flames.length === 0) {
       for (let i = 0; i < 16; i++) {
-        const sprite = new THREE.Sprite(new THREE.SpriteMaterial({ map: flame(), color: p.fire, blending: THREE.AdditiveBlending, transparent: true, depthWrite: false }));
+        const sprite = new THREE.Sprite(
+          new THREE.SpriteMaterial({ map: flame(), color: p.fire, blending: THREE.AdditiveBlending, transparent: true, depthWrite: false }),
+        );
         sprite.userData.seed = Math.random();
         sprite.renderOrder = 3;
         this.content.add(sprite);
@@ -791,7 +862,7 @@ export class InfraScene {
     if (sel?.type === "node") {
       related.add(sel.id);
       for (const e of this.edges.values())
-        if (e.edge.from === sel.id || e.edge.to === sel.id) related.add(e.edge.id), related.add(e.edge.from), related.add(e.edge.to);
+        if (e.edge.from === sel.id || e.edge.to === sel.id) (related.add(e.edge.id), related.add(e.edge.from), related.add(e.edge.to));
     } else if (sel?.type === "edge") {
       const e = this.edges.get(sel.id);
       if (e) [e.edge.id, e.edge.from, e.edge.to].forEach((id) => related.add(id));
@@ -800,8 +871,7 @@ export class InfraScene {
     const dim = (id: string) => sel?.type !== "group" && sel !== null && !related.has(id);
     const nodeOpacity = (id: string) => (hl ? (hl.has(id) ? 1 : 0.15) : dim(id) ? 0.35 : 1);
     // With a highlight, a link to one hidden end stays faint and one between two hidden nodes all but goes.
-    const edgeOpacity = (e: Edge) =>
-      hl ? (hl.has(e.from) && hl.has(e.to) ? 1 : hl.has(e.from) || hl.has(e.to) ? 0.15 : 0.05) : dim(e.id) ? 0.15 : 1;
+    const edgeOpacity = (e: Edge) => (hl ? (hl.has(e.from) && hl.has(e.to) ? 1 : hl.has(e.from) || hl.has(e.to) ? 0.15 : 0.05) : dim(e.id) ? 0.15 : 1);
     for (const v of this.nodes.values()) {
       v.mark = this.overlay ? (this.overlay.nodes.get(v.node.id) ?? { opacity: 1 }) : { opacity: nodeOpacity(v.node.id) };
       const { classList, style, dataset } = v.label.element;
@@ -819,7 +889,9 @@ export class InfraScene {
       this.paintEdge(v);
     }
     for (const [id, plate] of this.groups)
-      ((plate.children[0] as THREE.LineSegments).material as THREE.LineBasicMaterial).color.set(sel?.type === "group" && sel.id === id ? this.palette.accent : this.palette.line);
+      ((plate.children[0] as THREE.LineSegments).material as THREE.LineBasicMaterial).color.set(
+        sel?.type === "group" && sel.id === id ? this.palette.accent : plate.userData.line,
+      );
     if (this.reducedMotion) this.fade(1);
   }
 
@@ -849,7 +921,9 @@ export class InfraScene {
     controls.zoomToCursor = true;
     controls.autoRotate = this.spin !== 0;
     controls.autoRotateSpeed = 0.6 * this.spin;
-    controls.addEventListener("start", () => { this.zoomAtStart = this.pixelsPerUnit(); });
+    controls.addEventListener("start", () => {
+      this.zoomAtStart = this.pixelsPerUnit();
+    });
     controls.addEventListener("end", () => {
       const zoom = this.pixelsPerUnit();
       if (Math.abs(zoom - this.zoomAtStart) > 1e-6) saveZoom(zoom);
@@ -863,21 +937,27 @@ export class InfraScene {
     if (!animate || this.reducedMotion) {
       this.camera.position.copy(to);
       this.controls.target.copy(target);
-      if (toZoom) (this.ortho.zoom = toZoom), this.ortho.updateProjectionMatrix();
+      if (toZoom) ((this.ortho.zoom = toZoom), this.ortho.updateProjectionMatrix());
       this.controls.update();
       return;
     }
     this.tween = {
-      from: this.camera.position.clone(), to, fromTarget: this.controls.target.clone(), toTarget: target,
-      zoom: toZoom ? [this.ortho.zoom, toZoom] : undefined, t: 0,
+      from: this.camera.position.clone(),
+      to,
+      fromTarget: this.controls.target.clone(),
+      toTarget: target,
+      zoom: toZoom ? [this.ortho.zoom, toZoom] : undefined,
+      t: 0,
     };
   }
 
   private focus(pick: NonNullable<Pick>) {
     const point =
-      pick.type === "node" ? this.nodes.get(pick.id)?.top :
-      pick.type === "edge" ? this.edges.get(pick.id)?.curve.getPoint(0.5) :
-      this.groups.get(pick.id)?.position;
+      pick.type === "node"
+        ? this.nodes.get(pick.id)?.top
+        : pick.type === "edge"
+          ? this.edges.get(pick.id)?.curve.getPoint(0.5)
+          : this.groups.get(pick.id)?.position;
     if (!point) return;
     const offset = this.camera.position.clone().sub(this.controls.target);
     const zoom = this.camera === this.ortho ? Math.max(this.ortho.zoom, (2 * (this.ortho.top - this.ortho.bottom)) / (this.host.clientHeight || 1)) : 1;
@@ -946,10 +1026,10 @@ export class InfraScene {
       const k = 1 - Math.pow(1 - tw.t, 3);
       this.camera.position.lerpVectors(tw.from, tw.to, k);
       this.controls.target.lerpVectors(tw.fromTarget, tw.toTarget, k);
-      if (tw.zoom) (this.ortho.zoom = THREE.MathUtils.lerp(tw.zoom[0], tw.zoom[1], k)), this.ortho.updateProjectionMatrix();
+      if (tw.zoom) ((this.ortho.zoom = THREE.MathUtils.lerp(tw.zoom[0], tw.zoom[1], k)), this.ortho.updateProjectionMatrix());
       if (tw.t >= 1) {
         this.tween = undefined;
-        if (this.rememberZoomAfterTween) saveZoom(this.pixelsPerUnit()), (this.rememberZoomAfterTween = false);
+        if (this.rememberZoomAfterTween) (saveZoom(this.pixelsPerUnit()), (this.rememberZoomAfterTween = false));
       }
     }
     // A camera glide (Fit, a view switch) would fight the spin and look like it turns backwards: pause it meanwhile.
@@ -972,7 +1052,10 @@ export class InfraScene {
   private animatePlates(dt: number) {
     for (const [id, transition] of this.plateTransitions) {
       const mesh = this.groups.get(id);
-      if (!mesh) { this.plateTransitions.delete(id); continue; }
+      if (!mesh) {
+        this.plateTransitions.delete(id);
+        continue;
+      }
       transition.elapsed += dt;
       const at = interpolatePlate(transition.from, transition.to, transition.elapsed / transition.duration);
       mesh.position.x = at.x;
@@ -990,7 +1073,8 @@ export class InfraScene {
       const progress = Math.min(1, event.elapsed / (event.kind === "changed" ? 1.6 : 2.4));
       if (!this.reducedMotion) {
         const pulse = Math.sin(Math.PI * progress);
-        const scale = event.kind === "added" ? 0.45 + 0.55 * progress * progress * (3 - 2 * progress) : event.kind === "removed" ? 1 - progress * 0.9 : 1 + 0.14 * pulse;
+        const scale =
+          event.kind === "added" ? 0.45 + 0.55 * progress * progress * (3 - 2 * progress) : event.kind === "removed" ? 1 - progress * 0.9 : 1 + 0.14 * pulse;
         this.throb(v, scale);
         v.ring.visible = true;
         v.ring.material.color.set(event.kind === "added" ? "#10b981" : event.kind === "removed" ? "#ef4444" : "#f59e0b");

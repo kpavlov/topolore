@@ -1,5 +1,6 @@
 /** Reading what the user picks or drops, in the browser. Nothing is uploaded. */
-import { wanted, type SourceFile } from "./index.ts";
+import { wanted } from "./detect.ts";
+import type { SourceFile } from "./index.ts";
 import { unzip } from "./zip.ts";
 
 const MAX_BYTES = 20 * 1024 * 1024;
@@ -29,8 +30,7 @@ async function read(picked: Picked[]): Promise<SourceFile[]> {
 }
 
 /** From a file input, with or without `webkitdirectory`. */
-export const readPicked = (list: FileList | File[]) =>
-  read(Array.from(list, (file) => ({ file, path: file.webkitRelativePath || file.name })));
+export const readPicked = (list: FileList | File[]) => read(Array.from(list, (file) => ({ file, path: file.webkitRelativePath || file.name })));
 
 async function walk(entry: FileSystemEntry, prefix: string, out: Picked[]): Promise<void> {
   if (out.length > MAX_FILES) return;

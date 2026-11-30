@@ -1,9 +1,9 @@
 <script lang="ts">
   import { encodeInfra } from "../lib/share.ts";
-  import { sharePayload, URL_LIMIT, writeSnapshot, type Camera } from "../lib/snapshot.ts";
+  import { sharePayload, URL_LIMIT, writeSnapshot, type Camera } from "../lib/parsers/snapshot.ts";
   import { redact, summarize } from "../security/secretScrubber.ts";
   import type { Infra } from "../lib/model.ts";
-  import type { SourceFile } from "../parsers/index.ts";
+  import type { SourceFile } from "../lib/parsers/index.ts";
   import { download } from "../export/download.ts";
 
   let { camera }: { camera: () => Camera } = $props();
@@ -34,7 +34,7 @@
     // A stream address can carry its own credentials.
     const stream = url.searchParams.get("stream") ?? url.searchParams.get("events");
     if (redacting && stream && (redact(stream).findings.length || /[?&](token|key|auth|sig)[^=&]*=/i.test(stream)))
-      url.searchParams.delete("stream"), url.searchParams.delete("events");
+      (url.searchParams.delete("stream"), url.searchParams.delete("events"));
     url.hash = `infra=${await encodeInfra(text)}`;
     return url.href;
   }
@@ -89,7 +89,11 @@
     <label><input type="checkbox" bind:checked={layoutOnly} /> Strip raw source from the URL (layout and metadata only)</label>
     <div class="meter">
       <meter min="0" max={URL_LIMIT} high={URL_LIMIT * 0.8} value={Math.min(link.length, URL_LIMIT)}></meter>
-      <span>{link ? `${link.length.toLocaleString()} / ${URL_LIMIT.toLocaleString()} chars` : "Measuring…"}{link && link.length <= URL_LIMIT ? " — safe for Slack and browsers" : ""}</span>
+      <span>
+        {link ? `${link.length.toLocaleString()} / ${URL_LIMIT.toLocaleString()} chars` : "Measuring…"}{link && link.length <= URL_LIMIT
+          ? " — safe for Slack and browsers"
+          : ""}
+      </span>
     </div>
     {#if link.length > URL_LIMIT}
       <p class="large"><b>Large topology:</b> the URL may be truncated by Slack, X or older browsers.</p>
@@ -108,13 +112,47 @@
 </dialog>
 
 <style>
-  dialog[open] { display: grid; gap: 10px; width: min(620px, calc(100% - 32px)); }
-  label { font-size: 13px; }
-  .secrets { display: grid; gap: 4px; padding: 8px 10px; border: 1px solid var(--warn); border-radius: 6px; font-size: 13px; }
-  .meter { display: flex; align-items: center; gap: 10px; font: 12px var(--mono); color: var(--muted); }
-  meter { width: 160px; }
-  p.large { color: var(--warn); }
-  .offers { display: flex; flex-wrap: wrap; gap: 6px; }
-  .actions { flex-wrap: wrap; align-items: center; }
-  .actions span { margin-right: auto; font-size: 12px; color: var(--ok); }
+  dialog[open] {
+    display: grid;
+    gap: 10px;
+    width: min(620px, calc(100% - 32px));
+  }
+  label {
+    font-size: 13px;
+  }
+  .secrets {
+    display: grid;
+    gap: 4px;
+    padding: 8px 10px;
+    border: 1px solid var(--warn);
+    border-radius: 6px;
+    font-size: 13px;
+  }
+  .meter {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    font: 12px var(--mono);
+    color: var(--muted);
+  }
+  meter {
+    width: 160px;
+  }
+  p.large {
+    color: var(--warn);
+  }
+  .offers {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+  }
+  .actions {
+    flex-wrap: wrap;
+    align-items: center;
+  }
+  .actions span {
+    margin-right: auto;
+    font-size: 12px;
+    color: var(--ok);
+  }
 </style>

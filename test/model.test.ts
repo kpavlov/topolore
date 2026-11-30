@@ -1,9 +1,10 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { parseHcl } from "../src/lib/hcl.ts";
+import { parseHcl } from "../src/lib/parsers/hcl.ts";
 import { applyUpdate, capacityLabel, normalize } from "../src/lib/model.ts";
-import { iconSvg, lookOf, terraformKind } from "../src/lib/catalog.ts";
+import { iconSvg, lookOf } from "../src/lib/catalog.ts";
+import { terraformKind } from "../src/lib/parsers/terraform/kinds.ts";
 import { checkUpdate, defineTools } from "../src/lib/mcp.ts";
 
 const sample = (name: string) => readFileSync(new URL(`../public/samples/${name}`, import.meta.url), "utf8");
@@ -56,7 +57,7 @@ test("bad files fail with a readable message", () => {
 });
 
 test("topology reference links survive ingestion and reject unsafe URLs", async () => {
-  const { ingest } = await import("../src/parsers/index.ts");
+  const { ingest } = await import("../src/lib/parsers/index.ts");
   const links = [{ label: "Postmortem", url: "https://example.com/review" }];
   const loaded = ingest([{ path: "incident.json", text: JSON.stringify({ title: "Incident", links, nodes: [{ id: "api" }] }) }]);
   assert.deepEqual(loaded.infra.links, links);
@@ -73,8 +74,14 @@ test("kinds map to provider icons", () => {
 });
 
 test("external kinds have recognizable icons without overriding provider icons", () => {
-  for (const [kind, icon] of [["customers", "external-people"], ["user", "external-person"], ["client.mobile", "external-mobile"],
-    ["browser", "external-browser"], ["internet", "external-globe"], ["partner", "external-integration"]]) {
+  for (const [kind, icon] of [
+    ["customers", "external-people"],
+    ["user", "external-person"],
+    ["client.mobile", "external-mobile"],
+    ["browser", "external-browser"],
+    ["internet", "external-globe"],
+    ["partner", "external-integration"],
+  ]) {
     const look = lookOf(kind);
     assert.equal(look.icon, icon);
     assert.equal(look.category, "edge");
@@ -82,6 +89,31 @@ test("external kinds have recognizable icons without overriding provider icons",
     assert.match(iconSvg(icon)!, /<svg/);
   }
   assert.equal(lookOf("aws.rds").icon, "aws-rds");
+});
+
+test("resources take their platform's colour for their class, else the generic tint", () => {
+  assert.equal(lookOf("aws.lambda").color, "#ED7100");
+  assert.equal(lookOf("aws.rds").color, "#C925D1");
+  assert.deepEqual([lookOf("aws.s3").category, lookOf("aws.s3").color], ["storage", "#7AA116"]);
+  assert.equal(lookOf("aws.iam").color, "#DD344C");
+  assert.equal(lookOf("k8s.deployment").color, "#326CE5");
+  assert.deepEqual([lookOf("k8s.service").category, lookOf("k8s.service").shape, lookOf("k8s.service").color], ["network", "hex", "#0F9D9A"]);
+  assert.equal(lookOf("k8s.secret").color, "#E53935");
+  assert.equal(lookOf("gcp.service").category, "compute", "a platform's classes stay on that platform");
+  assert.equal(lookOf("k8s.pvc").color, "#43A047");
+  assert.equal(lookOf("azure.postgres").color, "#005BA1");
+  assert.equal(lookOf("gcp.sql").color, undefined);
+  assert.equal(lookOf("saas.stripe").color, undefined);
+});
+
+test("groups take the platform's group colour, else its brand colour", async () => {
+  const { groupColor } = await import("../src/lib/platforms.ts");
+  assert.equal(groupColor("aws.vpc"), "#8C4FFF");
+  assert.equal(groupColor("AWS.Region"), "#00A4A6");
+  assert.equal(groupColor("aws.eks"), "#FF9900");
+  assert.equal(groupColor("k8s.namespace"), "#326CE5");
+  assert.equal(groupColor("generic"), undefined);
+  assert.equal(groupColor(), undefined);
 });
 
 test("infra text round-trips through a URL value", async () => {
@@ -111,7 +143,11 @@ test("flow speed comes from the edge or its latency", async () => {
 test("without speed or latency, placement in the infrastructure decides", async () => {
   const { flowSpeed } = await import("../src/lib/model.ts");
   const infra = parseHcl(sample("platform.hcl"));
-  const speed = (id: string) => flowSpeed(infra.edges.find((e) => e.id === id)!, infra);
+  const speed = (id: string) =>
+    flowSpeed(
+      infra.edges.find((e) => e.id === id)!,
+      infra,
+    );
   assert.equal(speed("catalog->catalog-db"), "fast", "same VPC");
   assert.equal(speed("dns->use1-alb"), "medium", "same cloud, outside the VPC");
   assert.equal(speed("web->sentry"), "slow", "to a SaaS API");
@@ -142,7 +178,11 @@ test("highlight terms match ids, labels, kinds, groups and issues", async () => 
 test("agent updates that would do nothing or break the scene are rejected", () => {
   const infra = normalize(JSON.parse(sample("multicloud.json")));
   const rejected = [
-    null, "x", {}, { type: "nope" }, { type: "node" },
+    null,
+    "x",
+    {},
+    { type: "nope" },
+    { type: "node" },
     { type: "node", id: "nobody", state: "fire" },
     { type: "node", id: "checkout", state: "burning" },
     { type: "node", id: "checkout", parent: "payments" },
@@ -161,7 +201,8 @@ test("agent updates that would do nothing or break the scene are rejected", () =
     { type: "node", id: "cache", kind: "gcp.memorystore", parent: "gcp" },
     { type: "edge", from: "checkout", to: "payments", state: "broken" },
     { type: "remove", id: "checkout" },
-  ]) assert.equal(checkUpdate(infra, u), null, JSON.stringify(u));
+  ])
+    assert.equal(checkUpdate(infra, u), null, JSON.stringify(u));
 });
 
 test("agent tools report failures and respect readonly", async () => {
@@ -172,17 +213,24 @@ test("agent tools report failures and respect readonly", async () => {
     state: () => ({ infra, selected: null, highlight: [], view: "iso" as const, simulating: false, status: { state: "idle" as const }, error: "", log: [] }),
     apply: (u: Parameters<typeof applyUpdate>[1]) => void applyUpdate(infra, u),
     load: async (text: string) => (loads.push(text), "bad file"),
-    setHighlight() {}, select() {}, setView() {}, setSimulation() {},
+    setHighlight() {},
+    select() {},
+    setView() {},
+    setSimulation() {},
   };
-  const call = (name: string, args: Record<string, unknown>) => defineTools(app).find((t) => t.name === name)!.execute(args);
+  const call = (name: string, args: Record<string, unknown>) =>
+    defineTools(app)
+      .find((t) => t.name === name)!
+      .execute(args);
 
-  const batch = await call("apply_updates", { updates: [
-    { type: "node", id: "cache", kind: "gcp.memorystore", parent: "gcp" },
-    null,
-    { type: "edge", from: "checkout", to: "cache" },
-  ] });
+  const batch = await call("apply_updates", {
+    updates: [{ type: "node", id: "cache", kind: "gcp.memorystore", parent: "gcp" }, null, { type: "edge", from: "checkout", to: "cache" }],
+  });
   assert.equal(batch.isError, true);
-  assert.deepEqual(JSON.parse(batch.content[0].text).map((r: { ok: boolean }) => r.ok), [true, false, true]);
+  assert.deepEqual(
+    JSON.parse(batch.content[0].text).map((r: { ok: boolean }) => r.ok),
+    [true, false, true],
+  );
   assert.ok(infra.edges.some((e) => e.id === "checkout->cache"));
 
   assert.equal((await call("load_infra", { text: "  ", format: "hcl" })).isError, true);
@@ -191,8 +239,14 @@ test("agent tools report failures and respect readonly", async () => {
   assert.equal((await call("load_infra", { text: "node", format: "hcl" })).isError, true);
   assert.equal((await call("set_view", { select: "nobody" })).isError, true);
 
-  assert.deepEqual(defineTools(app).map((t) => t.name), ["get_topology", "apply_updates", "load_infra", "set_view", "set_simulation"]);
-  assert.deepEqual(defineTools({ ...app, readonly: true }).map((t) => t.name), ["get_topology", "set_view"]);
+  assert.deepEqual(
+    defineTools(app).map((t) => t.name),
+    ["get_topology", "apply_updates", "load_infra", "set_view", "set_simulation"],
+  );
+  assert.deepEqual(
+    defineTools({ ...app, readonly: true }).map((t) => t.name),
+    ["get_topology", "set_view"],
+  );
 });
 
 test("wrong types and group cycles are refused before they can break the app", () => {
@@ -202,9 +256,19 @@ test("wrong types and group cycles are refused before they can break the app", (
     { type: "node", id: "checkout", kind: null },
     { type: "snapshot", nodes: [{ id: "a", label: 5 }], edges: [] },
     { type: "snapshot", nodes: [{ id: 7 }], edges: [] },
-  ]) assert.equal(typeof checkUpdate(infra, u), "string", JSON.stringify(u));
+  ])
+    assert.equal(typeof checkUpdate(infra, u), "string", JSON.stringify(u));
   assert.equal(checkUpdate(infra, { type: "node", id: "checkout", parent: null }), null, "null parent moves to the top level");
   assert.throws(() => normalize({ nodes: [{ id: "a", label: 5 }] }), /"label" of "a" must be text/);
   assert.throws(() => normalize({ nodes: [{ id: "a", kind: 5 }] }), /"kind" of "a" must be text/);
-  assert.throws(() => normalize({ groups: [{ id: "g", parent: "h" }, { id: "h", parent: "g" }] }), /inside itself/);
+  assert.throws(
+    () =>
+      normalize({
+        groups: [
+          { id: "g", parent: "h" },
+          { id: "h", parent: "g" },
+        ],
+      }),
+    /inside itself/,
+  );
 });

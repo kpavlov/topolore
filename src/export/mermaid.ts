@@ -2,7 +2,14 @@ import { lookOf, type Category } from "../lib/catalog.ts";
 import type { Infra } from "../lib/model.ts";
 
 const TITLES: Record<Category, string> = {
-  compute: "compute", data: "data", network: "network", messaging: "messaging", security: "security", external: "SaaS", edge: "clients",
+  compute: "compute",
+  data: "data",
+  storage: "storage",
+  network: "network",
+  messaging: "messaging",
+  security: "security",
+  external: "SaaS",
+  edge: "clients",
 };
 
 /** Inside a quoted Mermaid label, these are written as entity codes. */

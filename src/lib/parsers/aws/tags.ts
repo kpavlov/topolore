@@ -1,7 +1,7 @@
 /** The output of `aws resourcegroupstaggingapi get-resources`: resources by region. It records no links. */
-import { awsKind } from "../lib/catalog.ts";
-import { normalize, type Group, type Infra, type InfraNode } from "../lib/model.ts";
-import type { Obj } from "./yaml.ts";
+import { awsKind } from "./kinds.ts";
+import { normalize, type Group, type Infra, type InfraNode } from "../../model.ts";
+import type { Obj } from "../yaml.ts";
 
 export function parseTaggedResources(data: Obj, path = ""): Infra {
   const groups = new Map<string, Group>();

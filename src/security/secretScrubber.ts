@@ -27,7 +27,8 @@ const PATTERNS: [string, RegExp][] = [
   ["Password in URL", /\b[a-z][a-z0-9+.-]*:\/\/[^\s/:@"']*:([^\s/@"']+)@/dgi],
 ];
 
-const SENSITIVE_WORD = "(?:password|passwd|passphrase|pwd|secret|token|api[_-]?key|private[_-]?key|access[_-]?key|auth[_-]?key|credential|connection[_-]?string)";
+const SENSITIVE_WORD =
+  "(?:password|passwd|passphrase|pwd|secret|token|api[_-]?key|private[_-]?key|access[_-]?key|auth[_-]?key|credential|connection[_-]?string)";
 /**
  * `password = `, `"apiKey": `, `DB_PASSWORD=`; group 1 is the key. After a bare key a colon needs a space, as in YAML,
  * so the `:secret:` inside an ARN is not a key.
@@ -36,9 +37,11 @@ const ASSIGNMENT = new RegExp(`(?<![\\w.-])([\\w.-]*${SENSITIVE_WORD}[\\w.-]*)(?
 /** Kubernetes and ECS write a variable as two fields: `name: DB_PASSWORD` then `value: …`. */
 const NAMED_VALUE = new RegExp(`name["']?\\s*:\\s*["']?([\\w.-]*${SENSITIVE_WORD}[\\w.-]*)["']?\\s*,?\\s*["']?value["']?[ \\t]*:[ \\t]*`, "gi");
 /** Keys that only point at a secret or describe one. */
-const POINTER_KEY = /(?:name|id|arn|ref|file|path|url|uri|length|type|version|enabled|policy|days|ttl|expiry|expiration|seconds|prefix|suffix|endpoint|required|algorithm|namespace|mode|keys|rotation)$/i;
+const POINTER_KEY =
+  /(?:name|id|arn|ref|file|path|url|uri|length|type|version|enabled|policy|days|ttl|expiry|expiration|seconds|prefix|suffix|endpoint|required|algorithm|namespace|mode|keys|rotation)$/i;
 /** References and placeholders, which hold no secret themselves. */
-const NOT_A_SECRET = /^(?:\$\{[\w.[\]-]+\}$|\$\(|\$[A-Za-z_]\w*$|\{\{|<[^>]*>$|\*{3}|(?:var|local|module|data|each|count|self)\.|arn:|[a-z][a-z0-9]*_[a-z0-9_]+\.[\w-]+\.|(?:true|false|null|none|changeme)$)/i;
+const NOT_A_SECRET =
+  /^(?:\$\{[\w.[\]-]+\}$|\$\(|\$[A-Za-z_]\w*$|\{\{|<[^>]*>$|\*{3}|(?:var|local|module|data|each|count|self)\.|arn:|[a-z][a-z0-9]*_[a-z0-9_]+\.[\w-]+\.|(?:true|false|null|none|changeme)$)/i;
 
 /** The value that starts at `at`: quoted, a YAML block, or bare. */
 function valueAt(text: string, at: number): { start: number; end: number } | undefined {

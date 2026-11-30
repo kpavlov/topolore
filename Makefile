@@ -1,4 +1,4 @@
-.PHONY: dev build mcp inspector
+.PHONY: dev build format update mcp inspector
 
 node_modules: package.json pnpm-lock.yaml
 	pnpm install
@@ -10,6 +10,13 @@ dev: node_modules
 build: node_modules
 	pnpm test
 	pnpm build
+
+format: node_modules
+	pnpm format
+
+# Every dependency to its latest version, majors included.
+update:
+	pnpm update --latest
 
 # The relay that lets agents see the tools of the page open under `make dev`. MCP clients start it from .mcp.json.
 RELAY = npx -y @mcp-b/webmcp-local-relay@6.2.0 --widget-origin http://localhost:5173
