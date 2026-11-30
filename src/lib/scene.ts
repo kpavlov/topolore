@@ -9,7 +9,6 @@ import type { Camera } from "./parsers/snapshot.ts";
 import { interpolatePlate, type Layout, type Placed } from "./layout.ts";
 import { capacityLabel, flowSpeed, type Edge, type Group, type Infra, type InfraNode } from "./model.ts";
 import { nodeEvents, type NodeEvent } from "../graph/node-events.ts";
-import { loadZoom, saveZoom } from "./zoom.ts";
 
 export type View = "iso" | "top" | "3d";
 export type Pick = { type: "node" | "edge" | "group"; id: string } | null;
@@ -65,6 +64,8 @@ interface EdgeView {
 
 /** Below this, a node or link is background: no ring, flames, shadow, marker or hover. */
 const FADED = 0.3;
+const HOT_SECONDS = 6; // how long the camera keeps a change in view
+const UP = new THREE.Vector3(0, 1, 0);
 
 const readPalette = (): Palette => {
   const css = getComputedStyle(document.documentElement);
@@ -233,8 +234,17 @@ export class InfraScene {
   private camera: THREE.Camera = this.ortho;
   private controls: OrbitControls;
   private spin = 0;
+  /** Recent changes the camera keeps in view while a stream plays: "node:id" / "edge:id" -> when it changed. */
+  private hot = new Map<string, number>();
+  private following = false;
+  private cinematic = true;
+  private dragging = false;
+  private idleSince = -Infinity;
+  private glide = [0, 0, 0, 0]; // follow-camera spring velocities: target x, y, z, zoom
+  private orbit = 0; // follow-camera orbit speed, rad/s
+  /** The user picked a zoom: following then only pans, until Fit or a new map. */
+  private userZoomed = false;
   private zoomAtStart = 0;
-  private rememberZoomAfterTween = false;
   private sun = new THREE.DirectionalLight(0xffffff, 2.4);
   private hemi = new THREE.HemisphereLight(0xffffff, 0x8899aa, 1.5);
   private grid?: THREE.GridHelper;
@@ -368,11 +378,10 @@ export class InfraScene {
     this.fade(1); // new meshes start where they belong; only later changes ease
     if (frame) {
       this.tween = undefined;
-      this.rememberZoomAfterTween = false;
+      this.hot.clear();
+      this.following = false;
+      this.userZoomed = false;
       this.setView(this.view, false);
-      const pixels = this.pixelsPerUnit();
-      const saved = loadZoom();
-      if (saved !== undefined || pixels < 1.15) this.zoomBy((saved ?? 1.15) / pixels);
     }
   }
 
@@ -394,7 +403,13 @@ export class InfraScene {
     if (view) this.markNodeEvent(view, kind);
   }
 
+  /** Keeps this change in view for a while: the camera glides toward it, framing it with other recent changes. */
+  follow(type: "node" | "edge", id: string) {
+    if (this.cinematic && !this.reducedMotion) this.hot.set(`${type}:${id}`, this.clock.elapsedTime);
+  }
+
   private markNodeEvent(view: NodeView, kind: NodeEvent) {
+    this.follow("node", view.node.id);
     view.event = { kind, elapsed: 0 };
     view.label.element.dataset.event = kind;
   }
@@ -546,6 +561,12 @@ export class InfraScene {
       this.controls.target.copy(target);
     }
     const dir = view === "top" ? new THREE.Vector3(0, 1, 0.0001) : view === "iso" ? new THREE.Vector3(1, 1, 1) : new THREE.Vector3(0.9, 0.75, 1.25);
+    const { center, offset, zoom } = this.framing(dir);
+    this.moveCamera(center, offset, zoom, animate);
+  }
+
+  /** Where to look from direction `dir` so the whole scene fills the view: target, camera offset, ortho zoom. */
+  private framing(dir: THREE.Vector3) {
     const box = this.bounds();
     const center = box.getCenter(new THREE.Vector3());
     const radius = Math.max(100, box.getSize(new THREE.Vector3()).length() / 2);
@@ -555,12 +576,15 @@ export class InfraScene {
     this.persp.far = radius * 12;
     this.ortho.updateProjectionMatrix();
     this.persp.updateProjectionMatrix();
-    if (wantPersp) {
+    if (this.camera === this.persp) {
       const distance = (radius / Math.sin(THREE.MathUtils.degToRad(this.persp.fov / 2))) * 0.8;
-      return this.moveCamera(center, dir.normalize().multiplyScalar(distance), 1, animate);
+      return { center, offset: dir.clone().normalize().multiplyScalar(distance), zoom: 1, radius };
     }
     // Orthographic: look from far away, then zoom until the scene's projected bounds fill the view.
-    const offset = dir.normalize().multiplyScalar(radius * 4);
+    const offset = dir
+      .clone()
+      .normalize()
+      .multiplyScalar(radius * 4);
     const probe = this.ortho.clone();
     probe.position.copy(center).add(offset);
     probe.lookAt(center);
@@ -573,7 +597,7 @@ export class InfraScene {
     }
     const size = view2d.getSize(new THREE.Vector2());
     const zoom = 0.88 * Math.min((this.ortho.right - this.ortho.left) / size.x, (this.ortho.top - this.ortho.bottom) / size.y);
-    this.moveCamera(center, offset, zoom, animate);
+    return { center, offset, zoom, radius };
   }
 
   /** Pixels one world unit covers at the target, to decide how much label text fits. */
@@ -601,21 +625,28 @@ export class InfraScene {
     this.controls.autoRotateSpeed = 0.6 * direction;
   }
 
-  zoomBy(factor: number, remember = false) {
-    if (this.camera === this.ortho) {
-      this.ortho.zoom = THREE.MathUtils.clamp(this.ortho.zoom * factor, 0.03, 20);
-      this.ortho.updateProjectionMatrix();
-    } else {
-      const offset = this.persp.position.clone().sub(this.controls.target).divideScalar(factor);
-      this.persp.position.copy(this.controls.target).add(offset);
-    }
-    if (remember) saveZoom(this.pixelsPerUnit());
+  zoomBy(factor: number) {
+    // Glides; repeated clicks build on where the glide in flight was heading.
+    const target = (this.tween?.toTarget ?? this.controls.target).clone();
+    const offset = (this.tween?.to ?? this.camera.position).clone().sub(target);
+    const zoom = this.tween?.zoom?.[1] ?? this.ortho.zoom;
+    if (this.camera === this.ortho) this.moveCamera(target, offset, THREE.MathUtils.clamp(zoom * factor, 0.03, 20), true);
+    else this.moveCamera(target, offset.divideScalar(factor), 1, true);
+    this.idleSince = this.clock.elapsedTime;
+    this.userZoomed = true;
+  }
+
+  /** Turns the follow camera on or off; off leaves the camera where it is. */
+  setCinematic(on: boolean) {
+    this.cinematic = on;
+    if (!on) (this.hot.clear(), (this.following = false));
   }
 
   fitView() {
+    this.following = false;
+    this.userZoomed = false;
+    this.idleSince = this.clock.elapsedTime;
     this.setView(this.view);
-    if (this.tween) this.rememberZoomAfterTween = true;
-    else saveZoom(this.pixelsPerUnit());
   }
 
   dispose() {
@@ -921,12 +952,16 @@ export class InfraScene {
     controls.zoomToCursor = true;
     controls.autoRotate = this.spin !== 0;
     controls.autoRotateSpeed = 0.6 * this.spin;
+    // Hands on the camera: stop following, and wait a moment after they let go.
     controls.addEventListener("start", () => {
+      this.dragging = true;
+      this.following = false;
       this.zoomAtStart = this.pixelsPerUnit();
     });
     controls.addEventListener("end", () => {
-      const zoom = this.pixelsPerUnit();
-      if (Math.abs(zoom - this.zoomAtStart) > 1e-6) saveZoom(zoom);
+      this.dragging = false;
+      this.idleSince = this.clock.elapsedTime;
+      if (Math.abs(this.pixelsPerUnit() / this.zoomAtStart - 1) > 1e-3) this.userZoomed = true;
     });
     return controls;
   }
@@ -1022,16 +1057,14 @@ export class InfraScene {
 
     if (this.tween) {
       const tw = this.tween;
-      tw.t = Math.min(1, tw.t + dt / 0.7);
-      const k = 1 - Math.pow(1 - tw.t, 3);
+      tw.t = Math.min(1, tw.t + dt / 0.9);
+      const k = tw.t < 0.5 ? 4 * tw.t ** 3 : 1 - (2 - 2 * tw.t) ** 3 / 2; // ease in and out: no jolt at either end
       this.camera.position.lerpVectors(tw.from, tw.to, k);
       this.controls.target.lerpVectors(tw.fromTarget, tw.toTarget, k);
       if (tw.zoom) ((this.ortho.zoom = THREE.MathUtils.lerp(tw.zoom[0], tw.zoom[1], k)), this.ortho.updateProjectionMatrix());
-      if (tw.t >= 1) {
-        this.tween = undefined;
-        if (this.rememberZoomAfterTween) (saveZoom(this.pixelsPerUnit()), (this.rememberZoomAfterTween = false));
-      }
+      if (tw.t >= 1) this.tween = undefined;
     }
+    this.followChanges(dt, time);
     // A camera glide (Fit, a view switch) would fight the spin and look like it turns backwards: pause it meanwhile.
     this.controls.autoRotate = this.spin !== 0 && !this.tween;
     this.controls.update();
@@ -1048,6 +1081,63 @@ export class InfraScene {
     this.renderer.render(this.scene, this.camera);
     this.labels.render(this.scene, this.camera);
   };
+
+  /**
+   * Like a battle camera: glide and slowly orbit toward recent changes, framing them together without zooming in more
+   * than twice the full view; once things calm down, pull back out to the whole scene.
+   */
+  private followChanges(dt: number, time: number) {
+    const box = new THREE.Box3();
+    for (const [key, at] of this.hot) {
+      const [type, id] = [key.slice(0, 4), key.slice(5)];
+      const point = type === "node" ? (this.nodes.get(id) ?? this.removedNodes.find((v) => v.node.id === id))?.top : this.edges.get(id)?.curve.getPoint(0.5);
+      if (point && time - at < HOT_SECONDS) box.expandByPoint(point);
+      else this.hot.delete(key);
+    }
+    if (!box.isEmpty()) this.following = true;
+    if (!this.following || this.tween || this.dragging || this.selected || time - this.idleSince < 4) {
+      this.glide.fill(0);
+      this.orbit = 0;
+      return;
+    }
+
+    const offset = this.camera.position.clone().sub(this.controls.target);
+    const wide = this.framing(offset);
+    let center = wide.center;
+    let close = 1;
+    if (!box.isEmpty()) {
+      center = box.getCenter(new THREE.Vector3());
+      close = THREE.MathUtils.clamp(wide.radius / (box.getSize(new THREE.Vector3()).length() / 2 + 160), 1, 2);
+    }
+    // A slow orbit around the action, unless the view already spins or looks straight down; it eases in and out.
+    const spinning = !box.isEmpty() && this.spin === 0 && this.view !== "top";
+    this.orbit += ((spinning ? 0.05 : 0) - this.orbit) * (1 - Math.exp(-dt * 0.8));
+    offset.applyAxisAngle(UP, this.orbit * dt);
+    // Springs, not lerps: the camera starts from rest, speeds up, and settles, like a dolly on rails.
+    const target = this.controls.target;
+    target.set(this.damp(0, target.x, center.x, 1.6, dt), this.damp(1, target.y, center.y, 1.6, dt), this.damp(2, target.z, center.z, 1.6, dt));
+    // A zoom the user picked stays; then the camera only pans. Zoom springs in log space, so in and out feel alike.
+    const zoomTo = (from: number, to: number) => Math.exp(this.damp(3, Math.log(from), Math.log(to), 2.2, dt));
+    if (!this.userZoomed && this.camera === this.ortho) {
+      this.ortho.zoom = zoomTo(this.ortho.zoom, wide.zoom * close);
+      this.ortho.updateProjectionMatrix();
+    } else if (!this.userZoomed) offset.setLength(zoomTo(offset.length(), wide.offset.length() / close));
+    this.camera.position.copy(this.controls.target).add(offset);
+    // Back at the full view with nothing left to watch: hand the camera back.
+    const scale = this.userZoomed ? 1 : this.camera === this.ortho ? this.ortho.zoom / wide.zoom : wide.offset.length() / offset.length();
+    if (box.isEmpty() && this.controls.target.distanceTo(center) < 1 && Math.abs(scale - 1) < 0.01) this.following = false;
+  }
+
+  /** Critically damped spring toward `to`, settling in about `time` seconds; velocity kept in `glide[i]`. */
+  private damp(i: number, from: number, to: number, time: number, dt: number) {
+    const omega = 4 / time;
+    const x = omega * dt;
+    const decay = 1 / (1 + x + 0.48 * x * x + 0.235 * x * x * x); // ≈ e^-x
+    const change = from - to;
+    const pull = (this.glide[i] + omega * change) * dt;
+    this.glide[i] = (this.glide[i] - omega * pull) * decay;
+    return to + (change + pull) * decay;
+  }
 
   private animatePlates(dt: number) {
     for (const [id, transition] of this.plateTransitions) {

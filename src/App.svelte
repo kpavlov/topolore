@@ -76,6 +76,7 @@
   let streamUrl = $state("");
   let status = $state<Status>({ state: "idle" });
   let simulating = $state(false);
+  let cinematic = $state(true);
   let log = $state<{ at: string; text: string; tone: string; ids: string[] }[]>([]);
   let dragging = $state(false);
   // `?name=` or `#name=`: the hash wins, since links that carry the file keep everything there.
@@ -255,6 +256,7 @@
     } else if (u.type === "edge") {
       const e = edge(u.id ?? `${u.from}->${u.to}`);
       if (e) scene.updateEdge(e);
+      if (e && u.state && u.state !== before) scene.follow("edge", e.id);
       if (e && (u.message || (u.state && u.state !== before)))
         note(`${name(e.from)} → ${name(e.to)}: ${u.state ?? e.state ?? "ok"}${u.message ? ` — ${u.message}` : ""}`, u.state ?? e.state, [e.from, e.to]);
     }
@@ -781,6 +783,20 @@
         >
           Simulation
         </button>
+        {#if simulating}
+          <button
+            class="icon"
+            class:on={cinematic}
+            aria-pressed={cinematic}
+            onclick={() => scene.setCinematic((cinematic = !cinematic))}
+            title="Cinematic camera: follow incidents as they happen"
+            aria-label="Cinematic camera"
+          >
+            <svg viewBox="0 0 24 24" aria-hidden="true">
+              <path fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" d="M3 7h12v10H3zM15 10.5l6-3.5v10l-6-3.5z" />
+            </svg>
+          </button>
+        {/if}
       {/if}
       <button onclick={toggleTheme} title="Switch between light and dark" aria-label="Switch theme">◐</button>
       <a class="button github" href="https://github.com/kpavlov/topolore" aria-label="Topolore on GitHub" title="Topolore on GitHub">
@@ -819,8 +835,8 @@
     </div>
 
     <div class="zoom panel" role="group" aria-label="Zoom">
-      <button onclick={() => scene.zoomBy(1.25, true)} aria-label="Zoom in">+</button>
-      <button onclick={() => scene.zoomBy(0.8, true)} aria-label="Zoom out">−</button>
+      <button onclick={() => scene.zoomBy(1.25)} aria-label="Zoom in">+</button>
+      <button onclick={() => scene.zoomBy(0.8)} aria-label="Zoom out">−</button>
       <button onclick={() => scene.fitView()} title="Fit everything in view">Fit</button>
     </div>
 
@@ -1068,11 +1084,13 @@
     width: 160px;
     padding: 4px 7px;
   }
-  .github {
+  .github,
+  .icon {
     display: inline-flex;
     align-items: center;
   }
-  .github svg {
+  .github svg,
+  .icon svg {
     width: 16px;
     height: 16px;
   }
