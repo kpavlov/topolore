@@ -24,16 +24,17 @@ nothing is uploaded: the page reads what its URL points at.
 
 Read the file for the format at hand before writing or converting:
 
-| Input                                                          | Reference                   |
-| -------------------------------------------------------------- | --------------------------- |
-| Topolore JSON / HCL: write this when nothing else fits         | `formats/topolore.md`       |
-| Terraform / OpenTofu: `.tf`, `.tf.json`, `show -json`, `graph` | `formats/terraform.md`      |
-| CloudFormation and CDK templates                               | `formats/cloudformation.md` |
-| Kubernetes manifests                                           | `formats/kubernetes.md`     |
-| Docker Compose                                                 | `formats/compose.md`        |
-| `aws resourcegroupstaggingapi get-resources`                   | `formats/aws-tags.md`       |
-| Updates, `.jsonl` recordings, live streams                     | `formats/updates.md`        |
-| `#infra=` links and multi-file bundles                         | `formats/links.md`          |
+| Input                                                            | Reference                   |
+| ---------------------------------------------------------------- | --------------------------- |
+| Topolore JSON / HCL: write this when nothing else fits           | `formats/topolore.md`       |
+| Terraform / OpenTofu: `.tf`, `.tf.json`, `show -json`, `graph`   | `formats/terraform.md`      |
+| CloudFormation and CDK templates                                 | `formats/cloudformation.md` |
+| Kubernetes manifests                                             | `formats/kubernetes.md`     |
+| Docker Compose                                                   | `formats/compose.md`        |
+| `aws resourcegroupstaggingapi get-resources`                     | `formats/aws-tags.md`       |
+| A running AWS environment (EKS, load balancers, RDS), with links | `formats/aws-tags.md`       |
+| Updates, `.jsonl` recordings, live streams                       | `formats/updates.md`        |
+| `#infra=` links and multi-file bundles                           | `formats/links.md`          |
 
 The format is detected from the content. `.topolore.json` snapshots saved from the page also load.
 
