@@ -18,7 +18,7 @@ or degraded; a link slow or broken.
 - **Simulation** replays a sample's recorded events, or makes up traffic and incidents for any other file.
 
 **Inputs:** Topolore JSON and HCL, Terraform/OpenTofu (`.tf`, `.tofu`, `.tf.json`, `show -json`, `graph`),
-CloudFormation and CDK templates, `aws resourcegroupstaggingapi get-resources` (resources by region, no links), Docker
+CloudFormation and CDK templates, `aws resourcegroupstaggingapi get-resources` (resources by region and EKS cluster, no links), Docker
 Compose, Kubernetes YAML and `.topolore.json` snapshots. `.tf` references link across the files of one directory; for
 links across modules, load `show -json`.
 

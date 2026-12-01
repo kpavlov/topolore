@@ -400,6 +400,33 @@ test("AWS tagging API: nodes by region, named by tag or ARN, with a note that li
   assert.match(warnings.join(), /no links/);
 });
 
+test("AWS tagging API: an EKS cluster's pods and tagged resources sit in its plate, pods by namespace", () => {
+  const ResourceTagMappingList = [
+    { ResourceARN: "arn:aws:eks:eu-west-1:1:cluster/main", Tags: [] },
+    { ResourceARN: "arn:aws:eks:eu-west-1:1:pod/main/shop/api-7d9f-x2k4q/0b1c2d3e", Tags: [] },
+    { ResourceARN: "arn:aws:ec2:eu-west-1:1:instance/i-1", Tags: [{ Key: "eks:cluster-name", Value: "main" }] },
+    { ResourceARN: "arn:aws:elasticloadbalancing:eu-west-1:1:targetgroup/k8s-shop-api/abc123", Tags: [] },
+  ];
+  const { infra } = ingest([{ path: "tags.json", text: JSON.stringify({ ResourceTagMappingList }) }]);
+  assert.deepEqual(
+    infra.nodes.map((n) => [n.label, n.kind, n.parent]),
+    [
+      ["main", "aws.eks", "eks:eu-west-1:main"],
+      ["api-7d9f-x2k4q", "k8s.pod", "eks:eu-west-1:main/shop"],
+      ["i-1", "aws.ec2", "eks:eu-west-1:main"],
+      ["k8s-shop-api", "aws.elb", "region:eu-west-1"],
+    ],
+  );
+  assert.deepEqual(
+    infra.groups.map((g) => [g.id, g.kind, g.parent]),
+    [
+      ["region:eu-west-1", "aws.region", undefined],
+      ["eks:eu-west-1:main", "k8s", "region:eu-west-1"],
+      ["eks:eu-west-1:main/shop", "k8s.namespace", "eks:eu-west-1:main"],
+    ],
+  );
+});
+
 test("a .tofu file replaces the .tf beside it", () => {
   const { infra } = ingest([
     { path: "m/a.tf", text: 'resource "aws_vpc" "old" {}' },

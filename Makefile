@@ -1,4 +1,4 @@
-.PHONY: dev build format update mcp inspector
+.PHONY: dev build format update skill mcp inspector
 
 node_modules: package.json pnpm-lock.yaml
 	pnpm install
@@ -17,6 +17,11 @@ format: node_modules
 # Every dependency to its latest version, majors included.
 update:
 	pnpm update --latest
+
+# The Topolore skill of this checkout, for every agent on this machine (https://www.skills.sh/docs/cli).
+# Run it again after editing .agents/skills.
+skill:
+	npx -y skills add . --skill topolore --global --yes
 
 # The relay that lets agents see the tools of the page open under `make dev`. MCP clients start it from .mcp.json.
 RELAY = npx -y @mcp-b/webmcp-local-relay@6.2.0 --widget-origin http://localhost:5173
