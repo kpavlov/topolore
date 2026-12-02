@@ -20,7 +20,7 @@
   import { applyUpdate, flowSpeed, highlighted, splitTerms, type Infra, type Update } from "./lib/model.ts";
   import { advanceRecording, connect, recording, recordingState, simulate, type Status } from "./lib/stream.ts";
   import { decodeInfra } from "./lib/share.ts";
-  import { route, sourceRoute, streamRoute } from "./lib/router.ts";
+  import { embedded, framed, fullRoute, route, sourceRoute, streamRoute } from "./lib/router.ts";
   import { checkUpdate, registerTools, type AppApi } from "./lib/mcp.ts";
 
   type Sample = { label: string; file: string; group: string; read: () => Promise<string>; events?: () => Promise<string> };
@@ -82,7 +82,9 @@
   // `?name=` or `#name=`: the hash wins, since links that carry the file keep everything there.
   const urlParam = (name: string) => new URLSearchParams(location.hash.slice(1)).get(name) ?? new URLSearchParams(location.search).get(name);
   /** `?readonly`: watch only. Nothing that changes what is loaded (samples, files, paste, streams, simulation). */
-  const readonly = urlParam("readonly") !== null && urlParam("readonly") !== "false";
+  /** `?embed`, or inside a frame: the diagram and little else, panels folded. Implies `readonly`. */
+  const embed = embedded(new URL(location.href), framed());
+  const readonly = embed || (urlParam("readonly") !== null && urlParam("readonly") !== "false");
   let terms = $state<string[]>(splitTerms(urlParam("highlight")));
   let filterOpen = $state(false);
   /** `?rotate`: start turning slowly, for a screen on the wall. */
@@ -100,13 +102,14 @@
   let blast = $state<string | null>(null);
   let toast = $state("");
   let toastTimer: ReturnType<typeof setTimeout>;
-  let exportMenu: HTMLDetailsElement;
+  let exportMenu = $state<HTMLDetailsElement>();
   let openMenu = $state<HTMLDetailsElement>();
   let urlDialog: HTMLDialogElement;
   let sourceUrl = $state("");
   let routeVersion = 0;
   let routeKey = "";
   const remembered = (key: string) => {
+    if (embed) return false;
     try {
       return localStorage.getItem(key) !== "closed";
     } catch {
@@ -116,6 +119,7 @@
   let legendOpen = $state(remembered("legend"));
   let eventsOpen = $state(remembered("events"));
   const keep = (key: string, open: boolean) => {
+    if (embed) return; // a frame must not change how the full page opens
     try {
       localStorage.setItem(key, open ? "open" : "closed");
     } catch {}
@@ -479,7 +483,7 @@
   const sharedInfra = () => comparing?.target ?? infra;
 
   async function exportAs(format: "png" | "svg" | "mermaid") {
-    exportMenu.open = false;
+    exportMenu!.open = false;
     try {
       if (format === "svg") download(new Blob([toSvg(scene.drawing())], { type: "image/svg+xml" }), "topolore-topology.svg");
       else if (format === "png") {
@@ -541,7 +545,7 @@
     }
     if (modal) return; // Esc closes a dialog by itself
     if (e.key === "Escape") {
-      exportMenu.open = false;
+      if (exportMenu) exportMenu.open = false;
       if (openMenu) openMenu.open = false;
       if (blast) blast = null;
       else choose(null);
@@ -692,7 +696,17 @@
       {/each}
     </div>
     <div class="tools">
-      {#if readonly}<span class="badge" title="Opened with ?readonly">View only</span>{:else}
+      {#if embed}
+        <a
+          class="source-link"
+          href={fullRoute(new URL(location.href)).href}
+          onclick={(e) => (e.currentTarget.href = fullRoute(new URL(location.href)).href)}
+          target="_blank"
+          rel="noopener"
+        >
+          Open in Topolore ↗
+        </a>
+      {:else if readonly}<span class="badge" title="Opened with ?readonly">View only</span>{:else}
         <details class="menu" bind:this={openMenu}>
           <summary class="button">Open <span class="chevron" aria-hidden="true">▾</span></summary>
           <div class="panel open-list">
@@ -753,60 +767,64 @@
         <button onclick={() => editDialog.open(sources, sharedInfra())} title="View, edit or paste the infrastructure source">Source</button>
         <button onclick={() => diffDialog.open(sources)} title="Compare before and after">Diff / Compare</button>
       {/if}
-      <button onclick={() => palette.toggle()} aria-keyshortcuts="Meta+K Control+K">Search ⌘K</button>
-      <button onclick={() => shareDialog.open(sharedInfra(), sources)} title="Make a link or a file that contains this infrastructure">Share URL</button>
-      <details class="menu" bind:this={exportMenu}>
-        <summary class="button">Export <span class="chevron" aria-hidden="true">▾</span></summary>
-        <div class="panel">
-          <button onclick={() => exportAs("png")}>PNG (2×)</button>
-          <button onclick={() => exportAs("svg")}>SVG</button>
-          <button onclick={() => exportAs("mermaid")}>Copy Mermaid diagram</button>
-        </div>
-      </details>
-      <details class="menu">
-        <summary class="button">Help <span class="chevron" aria-hidden="true">▾</span></summary>
-        <div class="panel">
-          <a class="button" href="https://github.com/kpavlov/topolore/blob/main/public/docs/event-log.md" target="_blank" rel="noopener">Event log format ↗</a>
-        </div>
-      </details>
-      {#if !readonly}
-        <form onsubmit={connectStream}>
-          <input bind:value={streamUrl} placeholder="wss:// or https:// SSE stream" aria-label="Update stream URL" />
-          <button disabled={!!comparing}>Connect</button>
-        </form>
-        <button
-          class:on={simulating}
-          aria-pressed={simulating}
-          disabled={!!comparing}
-          onclick={toggleSimulation}
-          title="Play the sample's events, or random incidents and traffic drift"
-        >
-          Simulation
-        </button>
-        {#if simulating}
+      {#if !embed}
+        <button onclick={() => palette.toggle()} aria-keyshortcuts="Meta+K Control+K">Search ⌘K</button>
+        <button onclick={() => shareDialog.open(sharedInfra(), sources)} title="Make a link or a file that contains this infrastructure">Share URL</button>
+        <details class="menu" bind:this={exportMenu}>
+          <summary class="button">Export <span class="chevron" aria-hidden="true">▾</span></summary>
+          <div class="panel">
+            <button onclick={() => exportAs("png")}>PNG (2×)</button>
+            <button onclick={() => exportAs("svg")}>SVG</button>
+            <button onclick={() => exportAs("mermaid")}>Copy Mermaid diagram</button>
+          </div>
+        </details>
+        <details class="menu">
+          <summary class="button">Help <span class="chevron" aria-hidden="true">▾</span></summary>
+          <div class="panel">
+            <a class="button" href="https://github.com/kpavlov/topolore/blob/main/public/docs/event-log.md" target="_blank" rel="noopener">
+              Event log format ↗
+            </a>
+          </div>
+        </details>
+        {#if !readonly}
+          <form onsubmit={connectStream}>
+            <input bind:value={streamUrl} placeholder="wss:// or https:// SSE stream" aria-label="Update stream URL" />
+            <button disabled={!!comparing}>Connect</button>
+          </form>
           <button
-            class="icon"
-            class:on={cinematic}
-            aria-pressed={cinematic}
-            onclick={() => scene.setCinematic((cinematic = !cinematic))}
-            title="Cinematic camera: follow incidents as they happen"
-            aria-label="Cinematic camera"
+            class:on={simulating}
+            aria-pressed={simulating}
+            disabled={!!comparing}
+            onclick={toggleSimulation}
+            title="Play the sample's events, or random incidents and traffic drift"
           >
-            <svg viewBox="0 0 24 24" aria-hidden="true">
-              <path fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" d="M3 7h12v10H3zM15 10.5l6-3.5v10l-6-3.5z" />
-            </svg>
+            Simulation
           </button>
+          {#if simulating}
+            <button
+              class="icon"
+              class:on={cinematic}
+              aria-pressed={cinematic}
+              onclick={() => scene.setCinematic((cinematic = !cinematic))}
+              title="Cinematic camera: follow incidents as they happen"
+              aria-label="Cinematic camera"
+            >
+              <svg viewBox="0 0 24 24" aria-hidden="true">
+                <path fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" d="M3 7h12v10H3zM15 10.5l6-3.5v10l-6-3.5z" />
+              </svg>
+            </button>
+          {/if}
         {/if}
+        <button onclick={toggleTheme} title="Switch between light and dark" aria-label="Switch theme">◐</button>
+        <a class="button github" href="https://github.com/kpavlov/topolore" aria-label="Topolore on GitHub" title="Topolore on GitHub">
+          <svg viewBox="0 0 24 24" aria-hidden="true">
+            <path
+              fill="currentColor"
+              d="M12 .5C5.65.5.5 5.65.5 12c0 5.08 3.29 9.39 7.87 10.91.58.11.79-.25.79-.55v-2.14c-3.2.7-3.87-1.36-3.87-1.36-.52-1.33-1.28-1.68-1.28-1.68-1.04-.71.08-.7.08-.7 1.15.08 1.76 1.18 1.76 1.18 1.02 1.75 2.68 1.24 3.33.95.1-.74.4-1.24.72-1.53-2.55-.29-5.24-1.28-5.24-5.68 0-1.26.45-2.28 1.18-3.09-.12-.29-.51-1.46.11-3.04 0 0 .96-.31 3.16 1.18a11 11 0 0 1 5.76 0c2.2-1.49 3.16-1.18 3.16-1.18.62 1.58.23 2.75.11 3.04.73.81 1.18 1.83 1.18 3.09 0 4.41-2.69 5.38-5.26 5.67.41.36.78 1.06.78 2.13v3.16c0 .31.21.67.8.55A11.5 11.5 0 0 0 12 .5Z"
+            />
+          </svg>
+        </a>
       {/if}
-      <button onclick={toggleTheme} title="Switch between light and dark" aria-label="Switch theme">◐</button>
-      <a class="button github" href="https://github.com/kpavlov/topolore" aria-label="Topolore on GitHub" title="Topolore on GitHub">
-        <svg viewBox="0 0 24 24" aria-hidden="true">
-          <path
-            fill="currentColor"
-            d="M12 .5C5.65.5.5 5.65.5 12c0 5.08 3.29 9.39 7.87 10.91.58.11.79-.25.79-.55v-2.14c-3.2.7-3.87-1.36-3.87-1.36-.52-1.33-1.28-1.68-1.28-1.68-1.04-.71.08-.7.08-.7 1.15.08 1.76 1.18 1.76 1.18 1.02 1.75 2.68 1.24 3.33.95.1-.74.4-1.24.72-1.53-2.55-.29-5.24-1.28-5.24-5.68 0-1.26.45-2.28 1.18-3.09-.12-.29-.51-1.46.11-3.04 0 0 .96-.31 3.16 1.18a11 11 0 0 1 5.76 0c2.2-1.49 3.16-1.18 3.16-1.18.62 1.58.23 2.75.11 3.04.73.81 1.18 1.83 1.18 3.09 0 4.41-2.69 5.38-5.26 5.67.41.36.78 1.06.78 2.13v3.16c0 .31.21.67.8.55A11.5 11.5 0 0 0 12 .5Z"
-          />
-        </svg>
-      </a>
       <span class="status" data-state={status.state}>{status.state === "live" && status.detail === "simulated" ? "simulating" : status.state}</span>
     </div>
   </header>

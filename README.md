@@ -24,15 +24,22 @@ links across modules, load `show -json`.
 
 ## Links
 
-| Parameter                       | Does                                                                                                                                              |
-| ------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `#infra=<value>`, `?infra=`     | The file itself: its text, deflated (raw), base64url. Plain base64url works too. The hash never reaches a server.                                 |
-| `?src=<url>`                    | Fetches the file; the host must allow cross-origin reads.                                                                                         |
-| `?sample=<id>`                  | A bundled sample (the default with no source; it plays its events).                                                                               |
-| `?stream=<url>`, `?events=`     | `ws(s)://` WebSocket, `http(s)://` Server-Sent Events, or a `.jsonl` recording.                                                                   |
-| `?highlight=k8s,aws.rds,issues` | Brings matches forward: id, label, kind or kind prefix, or a containing group. `issues`: every node not ok and both ends of slow or broken links. |
-| `?readonly`                     | Watching only: no Open, drag and drop, stream box or Simulation. A given `stream` still connects.                                                 |
-| `?rotate`                       | Starts the camera turning.                                                                                                                        |
+| Parameter                       | Does                                                                                                                                                                                        |
+| ------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `#infra=<value>`, `?infra=`     | The file itself: its text, deflated (raw), base64url. Plain base64url works too. The hash never reaches a server.                                                                           |
+| `?src=<url>`                    | Fetches the file; the host must allow cross-origin reads.                                                                                                                                   |
+| `?sample=<id>`                  | A bundled sample (the default with no source; it plays its events).                                                                                                                         |
+| `?stream=<url>`, `?events=`     | `ws(s)://` WebSocket, `http(s)://` Server-Sent Events, or a `.jsonl` recording.                                                                                                             |
+| `?highlight=k8s,aws.rds,issues` | Brings matches forward: id, label, kind or kind prefix, or a containing group. `issues`: every node not ok and both ends of slow or broken links.                                           |
+| `?readonly`                     | Watching only: no Open, drag and drop, stream box or Simulation. A given `stream` still connects.                                                                                           |
+| `?rotate`                       | Starts the camera turning.                                                                                                                                                                  |
+| `?embed`                        | For an `<iframe>`: the diagram, its title and an **Open in Topolore** link; legend and events folded. Implies `readonly`. On by itself inside a frame; `embed=0` gives the full page there. |
+
+```html
+<iframe src="https://kpavlov.github.io/topolore/?sample=platform" width="100%" height="480" loading="lazy" style="border:0" title="Infrastructure"></iframe>
+```
+
+GitHub strips `<iframe>` from Markdown (READMEs, issues, pull requests): there, link to the page instead.
 
 Choosing a source or stream updates the address, so reload, Back and Forward reopen it. Several files travel as one
 bundle, encoded like a single file: `{"version":1,"rawSources":[{"path":"main.tf","text":"…"},…]}`; the paths pick the
@@ -119,7 +126,7 @@ Pipes run cyan to indigo with traffic; amber is slow, red broken.
 ## Agents
 
 The page offers [WebMCP](https://webmachinelearning.github.io/webmcp/) tools (`document.modelContext`); the public site
-needs a browser with built-in WebMCP. With `?readonly` only `get_topology` and `set_view` are offered.
+needs a browser with built-in WebMCP. With `?readonly` or `?embed` only `get_topology` and `set_view` are offered.
 
 | Tool             | Does                                                                                         |
 | ---------------- | -------------------------------------------------------------------------------------------- |

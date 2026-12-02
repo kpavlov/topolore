@@ -48,6 +48,16 @@ Combine freely; values in the hash (`#…`) win over the query (`?…`) and neve
   or any group a node sits in, ignoring case. `issues` = every node not ok plus both ends of slow/broken links.
 - `readonly`: watching only (no Open, no drag and drop, no Simulation); a given stream still connects.
 - `rotate`: start the camera turning.
+- `embed`: for an `<iframe>`: the diagram, its title and an "Open in Topolore" link; legend and events folded; implies
+  `readonly`. The page turns it on by itself inside a frame, so a frame needs no parameter: `embed=0` gives the full
+  page there, plain `embed` forces it in a top-level window.
+
+```html
+<iframe src="https://kpavlov.github.io/topolore/#infra=<encoded>" width="100%" height="480" loading="lazy" style="border:0" title="Infrastructure"></iframe>
+```
+
+GitHub strips `<iframe>` from Markdown (PR descriptions, issues, READMEs): give a link there. Frames work on GitHub
+Pages, docs sites, Notion, Confluence and wikis that allow them.
 
 Example: `https://kpavlov.github.io/topolore/?src=https://raw.githubusercontent.com/org/repo/main/infra.hcl&highlight=issues&readonly`
 (`raw.githubusercontent.com` and gist raw URLs allow cross-origin reads; most object stores need a CORS rule).
@@ -70,7 +80,7 @@ When the page is open in a browser that exposes [WebMCP](https://webmachinelearn
 | `set_view`       | `highlight` terms (`[]` clears), `select` an id (`null` clears), `camera` `iso`/`3d`/`top`.                           |
 | `set_simulation` | `{ on: false }` before checking anything: samples start simulating by themselves.                                     |
 
-- With `readonly` only `get_topology` and `set_view` exist.
+- With `readonly` or `embed` only `get_topology` and `set_view` exist.
 - `load_infra` takes text, not a path or URL; it stops the stream and simulation, and keeps the old topology on failure.
   YAML (Compose, Kubernetes, CloudFormation) goes in a bundle with `format: "json"`.
 - `apply_updates` applies the valid updates even when others fail: read every result.

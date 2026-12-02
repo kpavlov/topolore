@@ -29,3 +29,21 @@ export function streamRoute(url: URL, value: string): URL {
   if (value) next.searchParams.set("stream", value);
   return next;
 }
+
+/** Inside a frame. A parent that cannot be read is still a parent. */
+export function framed(win: { self: unknown; top: unknown } = window): boolean {
+  try {
+    return win.self !== win.top;
+  } catch {
+    return true;
+  }
+}
+
+/** `embed`: the diagram and little else. On by itself inside a frame; `embed=0` or `embed=false` turns it off, plain `embed` forces it on. */
+export function embedded(url: URL, inFrame: boolean): boolean {
+  const value = new URLSearchParams(url.hash.slice(1)).get("embed") ?? url.searchParams.get("embed");
+  return value === null ? inFrame : value !== "0" && value !== "false";
+}
+
+/** The same link as a full page. */
+export const fullRoute = (url: URL): URL => without(url, ["embed"]);
